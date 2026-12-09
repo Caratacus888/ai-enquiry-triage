@@ -1,0 +1,837 @@
+{
+  "name": "Tarnwick – sales inbox triage",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "event": "messageReceived",
+        "output": "raw",
+        "filters": {
+          "foldersToInclude": [
+            "Inbox"
+          ]
+        }
+      },
+      "name": "New email in sales mailbox",
+      "type": "n8n-nodes-base.microsoftOutlookTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ],
+      "id": "new-email-in-sales-mailbox",
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "REPLACE",
+          "name": "Tarnwick sales mailbox (Microsoft 365)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalise Outlook message for the AI step\nconst m = $input.first().json;\nconst text = (m.body?.content || m.bodyPreview || '').replace(/<[^>]+>/g, ' ').replace(/\\s+\\n/g, '\\n').slice(0, 8000);\nreturn [{ json: {\n  messageId: m.id,\n  from: m.from?.emailAddress?.address || '',\n  fromName: m.from?.emailAddress?.name || '',\n  subject: m.subject || '',\n  received: m.receivedDateTime,\n  text\n}}];"
+      },
+      "name": "Prepare message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ],
+      "id": "prepare-message"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"model\": \"claude-sonnet-5-5\", \"max_tokens\": 1024, \"system\": \"You triage emails arriving in the shared sales mailbox of Tarnwick Climate Services, a commercial heating, ventilation and air conditioning firm in Leeds. Messages may be emails, website form submissions or phone messages typed up by reception.\\nReturn ONLY a JSON object with exactly these keys:\\ncategory: one of new_enquiry | existing_customer_service | emergency_breakdown | supplier_marketing | tender_alert | job_application | other\\n  (new_enquiry = someone wanting new work quoted, even from an existing customer; existing_customer_service = chasing or booking service/repairs on existing kit; emergency_breakdown = heating/cooling has failed and they need someone urgently)\\nsource: email | web_form | phone_message\\ncontact: {name, company, email, phone}   (null where unknown; for phone messages use the caller, not reception)\\nsite: {address, postcode, premises_type}\\nservice_type: air_conditioning | ventilation | heating | design_and_build | unknown\\nestimated_value: under_5k | 5k_to_50k | over_50k | unknown   (your best estimate of job size; a single small split unit or minor works is under_5k)\\ncurrent_equipment, timescale: string or null\\nsite_visit_possible: true | false | null\\nphotos_attached: true | false\\nasks_for_price: true | false\\nsummary: one sentence\\ntopic: a short phrase that completes \\\"Thank you for contacting us about ...\\\" (e.g. \\\"a new heating system\\\"), written to the customer\\nconfidence: 0 to 1\\nNever invent details that are not in the message.\", \"messages\": [{\"role\": \"user\", \"content\": \"MESSAGE:\\nFrom: {{ $json.fromName }} <{{ $json.from }}>\\nSubject: {{ $json.subject }}\\n\\n{{ $json.text }}\"}]}",
+        "options": {
+          "retry": {
+            "maxTries": 3
+          }
+        }
+      },
+      "name": "AI triage (Claude)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        300
+      ],
+      "id": "ai-triage--claude-",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE",
+          "name": "Anthropic API key (x-api-key)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse Claude's JSON and add the fields the customer lookup needs\nconst msg = $('Prepare message').first().json;\nconst raw = $input.first().json.content?.[0]?.text || '{}';\nconst ai = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1));\nai.contact = ai.contact || {}; ai.site = ai.site || {};\nconst email = (ai.contact.email || '').toLowerCase();\nreturn [{ json: { ...msg, ai, lookup: {\n  email, domain: email.split('@')[1] || '', company: ai.contact.company || '', postcode: ai.site.postcode || ''\n}}}];"
+      },
+      "name": "Parse AI result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ],
+      "id": "parse-ai-result"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Thorough existing-customer check against the job management system (assumed REST API).\n// Order: exact email -> company domain (not free mail) -> company name + site postcode.\n// A partial match is never auto-merged or auto-created: it goes to a person.\nconst { email, domain, company, postcode } = $('Parse AI result').first().json.lookup;\nconst FREE = ['gmail.com','outlook.com','hotmail.com','hotmail.co.uk','yahoo.co.uk','icloud.com','btinternet.com','live.co.uk'];\nconst base = $vars.JMS_BASE_URL;\nconst get = (q) => this.helpers.httpRequestWithAuthentication.call(this, 'httpHeaderAuth',\n  { method: 'GET', url: `${base}/customers`, qs: q, json: true });\nconst norm = s => (s || '').toLowerCase().replace(/\\b(ltd|limited|plc|co|company|group|the)\\b/g, '').replace(/[^a-z0-9]/g, '');\n\nif (email) { const r = await get({ email }); if (r.length) return [{ json: { result: 'match', customerId: r[0].id, how: 'exact email' } }]; }\nif (domain && !FREE.includes(domain)) { const r = await get({ emailDomain: domain }); if (r.length === 1) return [{ json: { result: 'match', customerId: r[0].id, how: 'email domain' } }]; if (r.length > 1) return [{ json: { result: 'possible', customerId: r[0].id, how: 'several customers share this domain' } }]; }\nconst byPc = postcode ? await get({ sitePostcode: postcode }) : [];\nconst byName = company ? await get({ name: company }) : [];\nconst both = byName.find(c => byPc.some(p => p.id === c.id));\nif (both) return [{ json: { result: 'possible', customerId: both.id, how: 'company name and site postcode match, different email domain' } }];\nconst one = byName.find(c => norm(c.name) === norm(company)) || byPc[0];\nif (one) return [{ json: { result: 'possible', customerId: one.id, how: 'partial match on name or postcode' } }];\nreturn [{ json: { result: 'none', how: 'no match' } }];"
+      },
+      "name": "Existing customer check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        300
+      ],
+      "id": "existing-customer-check",
+      "notes": "Calls the job management system's read API (assumed REST)."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Deterministic business rules: AI extracts, code decides.\nconst CFG = {\n  draftMode: $vars.DRAFT_MODE !== 'false',          // month one: everything saved as a draft\n  officePhone: $vars.OFFICE_PHONE || '0113 496 0123',\n  serviceDesk: $vars.SERVICE_DESK || 'servicedesk@tarnwick.co.uk',\n  officeManager: $vars.OFFICE_MANAGER || 'office@tarnwick.co.uk',\n  people: {\n    dana:  { name: 'Dana Whitlock',  role: 'air conditioning estimator', mobile: $vars.DANA_MOBILE },\n    marek: { name: 'Marek Zielinski', role: 'heating, ventilation and design & build estimator', mobile: $vars.MAREK_MOBILE },\n    jo:    { name: 'Jo Parfitt',      role: 'small works coordinator', mobile: $vars.JO_MOBILE },\n    callum:{ name: 'Callum Hughes',   role: 'sales manager', mobile: $vars.CALLUM_MOBILE },\n  },\n};\nconst d = $('Parse AI result').first().json;\nconst x = d.ai;\nconst cc = $input.first().json;   // { result: 'match'|'possible'|'none', customerId, how }\n\nconst dt = new Date(d.received);\nconst london = new Date(dt.toLocaleString('en-GB', { timeZone: 'Europe/London' }).replace(/(\\d+)\\/(\\d+)\\/(\\d+),/, '$3-$2-$1'));\nconst mins = london.getHours() * 60 + london.getMinutes();\nconst ooh = [0, 6].includes(london.getDay()) || mins < 480 || mins >= 1050;\n\nlet kind, owner = null;\nif (['supplier_marketing', 'tender_alert', 'other'].includes(x.category)) kind = 'noise';\nelse if (x.category === 'job_application') kind = 'hr';\nelse if (x.category === 'existing_customer_service' || (x.category === 'emergency_breakdown' && cc.result === 'match')) kind = 'service';\nelse if (x.category === 'emergency_breakdown') kind = 'emergency';\nelse {\n  kind = 'lead';\n  if (x.estimated_value === 'under_5k') owner = 'jo';\n  else if (x.service_type === 'air_conditioning') owner = 'dana';\n  else if (['ventilation', 'heating', 'design_and_build'].includes(x.service_type)) owner = 'marek';\n  else owner = 'callum';\n}\nconst review = kind === 'lead' && (x.confidence < 0.7 || cc.result === 'possible');\n\nconst LABELS = { address: 'the full site address', premises: 'the type of premises', equipment: 'what is installed at the moment',\n  photos: 'a few photos of the area and any existing equipment', timescale: 'your ideal timescale', visit: 'whether a site visit is possible, and any access times that suit' };\nconst miss = [];\nif (!x.site.address || !x.site.postcode) miss.push('address');\nif (!x.site.premises_type) miss.push('premises');\nif (!x.current_equipment) miss.push('equipment');\nif (!x.photos_attached) miss.push('photos');\nif (!x.timescale) miss.push('timescale');\nif (x.site_visit_possible !== true) miss.push('visit');\n\nconst first = (x.contact.name || '').trim().split(/\\s+/)[0];\nconst hi = first && first.length > 1 ? `Dear ${first},` : 'Hello,';\nconst sign = '\\n\\nKind regards,\\nSales team\\nTarnwick Climate Services';\nlet reply = null;\nif (kind === 'emergency') reply = `${hi}\\n\\nI'm sorry to hear your heating has failed. For breakdowns, please call our office on ${CFG.officePhone} so we can speak to you directly and see how we can help.${ooh ? ' Our office is open Monday to Friday, 8:00 to 17:30.' : ''}${sign}`;\nif (kind === 'service') reply = `${hi}\\n\\nThank you for getting in touch. I've passed your message to our service desk, who look after service visits and repairs, and they'll contact you directly.${sign}`;\nconst phoneOnly = !x.contact.email && !!x.contact.phone;   // estimator calls back instead of an email\nif (kind === 'lead' && !phoneOnly) {\n  const p = CFG.people[owner];\n  reply = `${hi}\\n\\nThank you for contacting Tarnwick Climate Services about ${x.topic || 'your enquiry'}. `\n    + (owner === 'callum' ? 'A member of our sales team will review it' : `${p.name}, our ${p.role}, will review it`)\n    + (ooh ? ' when the office reopens.\\n' : ' and be in touch shortly.\\n')   // never a visit time\n    + (x.asks_for_price ? \"\\nWe don't give prices before one of our team has looked at the details, so that any figure we give you is accurate.\\n\" : '')\n    + (miss.length ? '\\nTo help us move quickly, could you reply with:\\n' + miss.map(k => '• ' + LABELS[k]).join('\\n') + '\\n' : '')\n    + sign.replace(/^\\n\\n/, '\\n');\n}\n// Safety net: never let a price slip into an automated email\nif (reply && /£\\s?\\d/.test(reply)) throw new Error('Price detected in automated reply – blocked');\n\nconst size = { under_5k: '<£5k', '5k_to_50k': '£5k–50k', over_50k: '£50k+', unknown: 'size unknown' }[x.estimated_value];\nconst sms = kind === 'lead' ? `New lead (${size}): ${x.contact.company || x.contact.name || 'unknown'}${x.site.postcode ? ', ' + x.site.postcode : ''}. ${x.summary} Contact: ${x.contact.name || '?'} ${x.contact.phone || x.contact.email || ''}. ${phoneOnly ? 'Phone only – please call back.' : 'Ack draft ready to send.'}` : null;\n\nreturn [{ json: { ...d, cc, kind, phoneOnly, owner, ownerInfo: owner ? CFG.people[owner] : null, review, ooh, missing: miss,\n  reply, replyTo: x.contact.email || d.from, replySubject: 'Re: ' + d.subject, sms, draftMode: CFG.draftMode,\n  serviceDesk: CFG.serviceDesk, officeManager: CFG.officeManager,\n  folder: x.category === 'tender_alert' ? 'Tenders' : 'Supplier & marketing' } }];"
+      },
+      "name": "Business rules",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        300
+      ],
+      "id": "business-rules"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "lead",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "New enquiry"
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "emergency",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Breakdown"
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "service",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Service desk"
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "hr",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Job applicant"
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "noise",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Marketing / tenders"
+            }
+          ]
+        }
+      },
+      "name": "Route",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1320,
+        300
+      ],
+      "id": "route"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "leftValue": "={{ $json.review }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ]
+        }
+      },
+      "name": "Needs a person to check?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1560,
+        80
+      ],
+      "id": "needs-a-person-to-check-"
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "toRecipients": "={{ $vars.CALLUM_EMAIL }}",
+        "subject": "=Check before creating lead: {{ $json.subject }}",
+        "bodyContent": "=Customer match: {{ $json.cc.result }} ({{ $json.cc.how }}). Suggested owner: {{ $json.ownerInfo.name }}.\\n\\n{{ $json.ai.summary }}\\n\\nDraft acknowledgement is ready in the sales mailbox."
+      },
+      "name": "Ask Callum to confirm",
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        -20
+      ],
+      "id": "ask-callum-to-confirm",
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "REPLACE",
+          "name": "Tarnwick sales mailbox (Microsoft 365)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $vars.JMS_BASE_URL }}/leads",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ customerId: $json.cc.result === 'match' ? $json.cc.customerId : null, newCustomer: $json.cc.result === 'none' ? $json.ai.contact : null, site: $json.ai.site, owner: $json.ownerInfo.name, source: $json.ai.source, jobType: $json.ai.service_type, sizeBand: $json.ai.estimated_value, summary: $json.ai.summary, missing: $json.missing, mailboxMessageId: $json.messageId, status: 'ack_pending' }) }}"
+      },
+      "name": "Create lead in job system",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1800,
+        160
+      ],
+      "id": "create-lead-in-job-system",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE",
+          "name": "Job management system API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "leftValue": "={{ $('Business rules').item.json.draftMode }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ]
+        }
+      },
+      "name": "Draft mode?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2040,
+        80
+      ],
+      "id": "draft-mode-"
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "operation": "create",
+        "subject": "={{ $('Business rules').item.json.replySubject }}",
+        "bodyContent": "={{ $('Business rules').item.json.reply }}",
+        "additionalFields": {
+          "toRecipients": "={{ $('Business rules').item.json.replyTo }}"
+        }
+      },
+      "name": "Save acknowledgement as draft",
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        2280,
+        0
+      ],
+      "id": "save-acknowledgement-as-draft",
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "REPLACE",
+          "name": "Tarnwick sales mailbox (Microsoft 365)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "reply",
+        "messageId": "={{ $('Business rules').item.json.messageId }}",
+        "message": "={{ $('Business rules').item.json.reply }}"
+      },
+      "name": "Send acknowledgement",
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        2280,
+        160
+      ],
+      "id": "send-acknowledgement",
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "REPLACE",
+          "name": "Tarnwick sales mailbox (Microsoft 365)"
+        }
+      },
+      "notes": "Only used once Callum switches DRAFT_MODE off after month one."
+    },
+    {
+      "parameters": {
+        "from": "={{ $vars.TWILIO_FROM }}",
+        "to": "={{ $('Business rules').item.json.ownerInfo.mobile }}",
+        "message": "={{ $('Business rules').item.json.sms }}"
+      },
+      "name": "Text the estimator",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        2520,
+        80
+      ],
+      "id": "text-the-estimator",
+      "credentials": {
+        "twilioApi": {
+          "id": "REPLACE",
+          "name": "Twilio"
+        }
+      },
+      "notes": "Out of hours: hold until 08:00 (Wait node omitted for brevity)."
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "operation": "create",
+        "subject": "={{ $json.replySubject }}",
+        "bodyContent": "={{ $json.reply }}",
+        "additionalFields": {
+          "toRecipients": "={{ $json.replyTo }}",
+          "importance": "High"
+        }
+      },
+      "name": "Breakdown reply (draft, flagged urgent)",
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        260
+      ],
+      "id": "breakdown-reply--draft--flagged-urgent-",
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "REPLACE",
+          "name": "Tarnwick sales mailbox (Microsoft 365)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "toRecipients": "={{ $json.serviceDesk }}",
+        "subject": "=FW: {{ $json.subject }}",
+        "bodyContent": "=Forwarded automatically from the sales mailbox.\\n\\nFrom: {{ $json.fromName }} <{{ $json.from }}>\\n\\n{{ $json.text }}"
+      },
+      "name": "Forward to service desk",
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        400
+      ],
+      "id": "forward-to-service-desk",
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "REPLACE",
+          "name": "Tarnwick sales mailbox (Microsoft 365)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "operation": "create",
+        "subject": "={{ $('Business rules').item.json.replySubject }}",
+        "bodyContent": "={{ $('Business rules').item.json.reply }}",
+        "additionalFields": {
+          "toRecipients": "={{ $('Business rules').item.json.replyTo }}"
+        }
+      },
+      "name": "Service holding reply (draft)",
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        400
+      ],
+      "id": "service-holding-reply--draft-",
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "REPLACE",
+          "name": "Tarnwick sales mailbox (Microsoft 365)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "toRecipients": "={{ $json.officeManager }}",
+        "subject": "=FW: {{ $json.subject }}",
+        "bodyContent": "=Job application received in the sales mailbox.\\n\\n{{ $json.text }}"
+      },
+      "name": "Forward to office manager",
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        540
+      ],
+      "id": "forward-to-office-manager",
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "REPLACE",
+          "name": "Tarnwick sales mailbox (Microsoft 365)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "move",
+        "messageId": "={{ $json.messageId }}",
+        "folderId": "={{ $json.folder }}"
+      },
+      "name": "File out of the way",
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        680
+      ],
+      "id": "file-out-of-the-way",
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "REPLACE",
+          "name": "Tarnwick sales mailbox (Microsoft 365)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "name": "Every 15 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        900
+      ],
+      "id": "every-15-minutes"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $vars.JMS_BASE_URL }}/leads?status=ack_pending",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "name": "Leads awaiting acknowledgement",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        900
+      ],
+      "id": "leads-awaiting-acknowledgement",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE",
+          "name": "Job management system API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Find leads whose acknowledgement draft is still unsent.\n// 45 min -> reminder text to the owner; 60 min -> email Callum.\nconst now = Date.now();\nconst leads = $input.all().map(i => i.json).filter(l => l.status === 'ack_pending');\nreturn leads.map(l => {\n  const age = (now - new Date(l.createdAt).getTime()) / 60000;\n  return { json: { ...l, age: Math.round(age), action: age >= 60 ? 'escalate' : age >= 45 ? 'remind' : 'wait' } };\n}).filter(i => i.json.action !== 'wait');"
+      },
+      "name": "Over 45 minutes?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        900
+      ],
+      "id": "over-45-minutes-"
+    },
+    {
+      "parameters": {
+        "from": "={{ $vars.TWILIO_FROM }}",
+        "to": "={{ $json.action === 'escalate' ? $vars.CALLUM_MOBILE : $json.ownerMobile }}",
+        "message": "={{ $json.action === 'escalate' ? 'Unacknowledged for ' + $json.age + ' min: ' : 'Reminder – acknowledgement still in drafts: ' }}{{ $json.summary }}"
+      },
+      "name": "Remind or escalate",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        660,
+        900
+      ],
+      "id": "remind-or-escalate",
+      "credentials": {
+        "twilioApi": {
+          "id": "REPLACE",
+          "name": "Twilio"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Tarnwick – sales inbox triage\nAI (Claude) only *reads and extracts*. Fixed code decides routing, writes the reply from templates (no prices, no visit times out of hours) and blocks any reply containing a £ figure.\n\n**Month one:** DRAFT_MODE = true, so every outgoing email is saved as a draft.\n\nVariables: DRAFT_MODE, JMS_BASE_URL, OFFICE_PHONE, SERVICE_DESK, OFFICE_MANAGER, CALLUM_EMAIL, *_MOBILE, TWILIO_FROM",
+        "height": 260,
+        "width": 560
+      },
+      "name": "Sticky note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -260
+      ],
+      "id": "sticky-note"
+    }
+  ],
+  "connections": {
+    "New email in sales mailbox": {
+      "main": [
+        [
+          {
+            "node": "Prepare message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare message": {
+      "main": [
+        [
+          {
+            "node": "AI triage (Claude)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI triage (Claude)": {
+      "main": [
+        [
+          {
+            "node": "Parse AI result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI result": {
+      "main": [
+        [
+          {
+            "node": "Existing customer check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Existing customer check": {
+      "main": [
+        [
+          {
+            "node": "Business rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Business rules": {
+      "main": [
+        [
+          {
+            "node": "Route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route": {
+      "main": [
+        [
+          {
+            "node": "Needs a person to check?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Breakdown reply (draft, flagged urgent)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Forward to service desk",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Forward to office manager",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "File out of the way",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs a person to check?": {
+      "main": [
+        [
+          {
+            "node": "Ask Callum to confirm",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create lead in job system",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Callum to confirm": {
+      "main": [
+        [
+          {
+            "node": "Draft mode?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create lead in job system": {
+      "main": [
+        [
+          {
+            "node": "Draft mode?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft mode?": {
+      "main": [
+        [
+          {
+            "node": "Save acknowledgement as draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send acknowledgement",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save acknowledgement as draft": {
+      "main": [
+        [
+          {
+            "node": "Text the estimator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send acknowledgement": {
+      "main": [
+        [
+          {
+            "node": "Text the estimator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Forward to service desk": {
+      "main": [
+        [
+          {
+            "node": "Service holding reply (draft)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 15 minutes": {
+      "main": [
+        [
+          {
+            "node": "Leads awaiting acknowledgement",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leads awaiting acknowledgement": {
+      "main": [
+        [
+          {
+            "node": "Over 45 minutes?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Over 45 minutes?": {
+      "main": [
+        [
+          {
+            "node": "Remind or escalate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/London"
+  },
+  "pinData": {}
+}

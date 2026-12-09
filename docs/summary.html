@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Tarnwick – sales inbox triage</title>
+<style>
+@page{size:A4;margin:8mm 10mm}
+body{font:8.7pt/1.3 "Segoe UI",system-ui,Arial,sans-serif;color:#14231f;margin:0}
+h1{font-size:17pt;margin:0 0 2px}
+.sub{color:#5d6b67;margin:0 0 10px;font-size:9.5pt}
+h2{font-size:10.5pt;text-transform:uppercase;letter-spacing:.05em;color:#0f5f4d;margin:8px 0 3px}
+p{margin:0 0 6px}
+ul{margin:0 0 6px;padding-left:16px} li{margin:1px 0}
+.lead{background:#e6f2ee;border-radius:8px;padding:8px 11px;margin-bottom:6px}
+.flow{display:flex;gap:4px;align-items:stretch;margin:6px 0 4px;font-size:8.6pt}
+.box{flex:1;border:1px solid #b9d6cd;border-radius:6px;padding:5px 6px;background:#fff}
+.box b{display:block;font-size:8.8pt;color:#0f5f4d}
+.arrow{align-self:center;color:#0f5f4d;font-weight:700}
+table{border-collapse:collapse;width:100%;font-size:8.6pt;margin:2px 0 4px}
+th,td{border:1px solid #dfe5e2;padding:3px 6px;text-align:left;vertical-align:top}
+th{background:#f3f6f5}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.small{font-size:8.8pt;color:#5d6b67}
+</style></head><body>
+<h1>Tarnwick Climate Services: no enquiry left in the inbox</h1>
+<p class="sub">Practical assessment (fictional client) · Liam Repiso · liamrepiso@gmail.com</p>
+
+<div class="lead"><b>The problem:</b> the shared sales mailbox gets about 60 emails a day, but only 8–10 are genuine new enquiries (about 45 a week). The rest is supplier marketing, tender alerts, job applicants and existing customers. Estimators sort it between site visits, so a first reply takes <b>2–3 days</b>, and some get none at all. Callum lost a <b>£40,000 job</b> last month because a facilities manager's email sat unread for six days.<br>
+<b>The goal:</b> every genuine enquiry acknowledged within the hour and in front of the right estimator, with nothing sent that a person wouldn't approve.</div>
+
+<h2>How it works</h2>
+<div class="flow">
+ <div class="box"><b>1. New email</b>Outlook (Microsoft 365) sales mailbox, checked every minute. Web forms and reception's phone messages land here too.</div><div class="arrow">→</div>
+ <div class="box"><b>2. AI reads it</b>Claude classifies it and pulls out contact, site, job type, likely size, what's installed and what's missing. JSON only.</div><div class="arrow">→</div>
+ <div class="box"><b>3. Customer check</b>Job system searched by email, then domain, then name + postcode. Partial match = a person confirms. No duplicates.</div><div class="arrow">→</div>
+ <div class="box"><b>4. Fixed rules route it</b>Plain code, not AI, decides who gets it. Easy to read, test and change.</div><div class="arrow">→</div>
+ <div class="box"><b>5. Act</b>Lead created, acknowledgement saved as a draft, estimator texted. Reminder at 45 min, Callum at 60.</div>
+</div>
+
+<div class="cols">
+<div>
+<h2>Routing rules (from the client call)</h2>
+<table>
+<tr><th>Message</th><th>Goes to</th></tr>
+<tr><td>New enquiry, likely under £5k</td><td>Jo Parfitt (small works), any job type</td></tr>
+<tr><td>New enquiry, air conditioning</td><td>Dana Whitlock</td></tr>
+<tr><td>Heating, ventilation, design &amp; build</td><td>Marek Zielinski</td></tr>
+<tr><td>Job type unclear / AI unsure</td><td>Callum to decide</td></tr>
+<tr><td>Breakdown, not a customer</td><td>Reply with office phone number</td></tr>
+<tr><td>Existing customer service / breakdown</td><td>Forwarded to service desk</td></tr>
+<tr><td>Job applicant</td><td>Office manager</td></tr>
+<tr><td>Marketing, tender alerts</td><td>Filed to folders; nobody disturbed</td></tr>
+</table>
+<h2>The acknowledgement</h2>
+<ul>
+<li>Names the estimator and asks only for what's <b>missing</b>: site address, premises type, what's installed, photos, timescale, site visit access. Estimators get complete enquiries without chasing.</li>
+<li>Phone messages with no email address get a <b>call-back task</b> with the same checklist instead.</li>
+<li>Built from templates, not free AI text, so wording is predictable.</li>
+</ul>
+</div>
+<div>
+<h2>Safeguards (Callum's rules)</h2>
+<ul>
+<li><b>Never sends prices or quotes.</b> If someone asks for a price, the reply explains an estimator reviews first. A final check blocks any automated email containing a £ figure.</li>
+<li><b>Month one: every outgoing email is a draft</b> for a person to send. One switch (DRAFT_MODE) turns on auto-send later.</li>
+<li><b>Out of hours: no visit times promised.</b> Texts to estimators wait until 08:00.</li>
+<li><b>No duplicate customers:</b> anything less than a certain match is held for a person.</li>
+<li><b>AI unsure (confidence &lt; 70%)</b> gets a quick human check.</li>
+</ul>
+<h2>Assumptions</h2>
+<ul>
+<li>Office hours Mon–Fri 08:00–17:30. Office phone 0113 496 0123, service desk servicedesk@tarnwick.co.uk (placeholders).</li>
+<li>Job management system has a REST API to search customers/sites and create leads, with an API key.</li>
+<li>Estimators notified by text (they live on their phones), via Twilio.</li>
+<li>Client data stays in Microsoft 365 and the job system; Claude is used through the API, which doesn't train on it.</li>
+</ul>
+</div>
+</div>
+
+<h2>What is included</h2>
+<ul>
+<li><b>Working demo</b> (link): press <i>Run triage</i> to watch 10 realistic messages sorted one by one, then see for each the AI's reading, the decision and why, the customer check, the draft reply and the estimator's text. Estimator tabs show the texts each person receives; "Show AI output" shows Claude's raw JSON; "Try your own" triages any pasted email live. Also: approve-and-send for drafts, a simulated customer reply that updates (and re-routes) the lead, Callum's 8:00 summary email, and <b>a test suite: 10/10 samples routed as agreed</b>, run before any prompt or rule change goes live.</li>
+<li><b>Importable n8n workflow</b> (tarnwick-sales-triage.n8n.json): the production version of the same logic, including the 45-minute reminder.</li>
+</ul>
+
+<h2>Rollout and measuring it</h2>
+<p><b>Week 1:</b> run silently beside the team, compare its routing with what estimators actually did, tune the prompt. <b>Weeks 2–4:</b> live, drafts only. <b>After month one:</b> auto-send acknowledgements if Callum is happy. <b>Cost:</b> about £37 a month (AI ~£10, texts ~£8, n8n hosting £20, estimates), so one extra small job a year pays for it. <b>Measure:</b> time to first reply (target under 1 hour, from 2–3 days), enquiries with no reply (target zero), and estimator time saved from no longer sorting about 50 irrelevant emails a day.</p>
+
+</body></html>

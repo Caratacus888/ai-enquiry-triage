@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tarnwick Enquiry Triage – prototype</title>
+<style>
+  :root{--ink:#14231f;--muted:#5d6b67;--line:#e3e7e5;--bg:#f6f5f1;--card:#fff;--green:#0f5f4d;--greenbg:#e6f2ee;--amber:#9a5b00;--amberbg:#fdf1dc;--red:#a1261b;--redbg:#fbe9e7;--grey:#6b7280;--greybg:#eef0f1;--blue:#1d4f91;--bluebg:#e7eef9}
+  *{box-sizing:border-box}
+  html{color-scheme:light}
+  body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+  header{padding:18px 28px;border-bottom:1px solid var(--line);background:#fff;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+  header h1{font-size:19px;margin:0}
+  header p{margin:0;color:var(--muted);font-size:13.5px}
+  .toggle{margin-left:auto;display:flex;gap:10px;align-items:center;font-size:13.5px;background:var(--greenbg);color:var(--green);padding:6px 12px;border-radius:999px}
+  .toggle input{accent-color:var(--green)}
+  main{display:grid;grid-template-columns:360px 1fr;min-height:calc(100vh - 70px)}
+  aside{border-right:1px solid var(--line);background:#fff;overflow:auto;max-height:calc(100vh - 70px)}
+  .inboxhead{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+  .inboxhead b{font-size:14px}
+  button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--green);background:var(--green);color:#fff;padding:7px 12px;font-size:13.5px}
+  button.ghost{background:#fff;color:var(--green)}
+  button:disabled{opacity:.5;cursor:default}
+  .msg{padding:12px 18px;border-bottom:1px solid var(--line);cursor:pointer}
+  .msg:hover{background:#fafaf8}
+  .msg.active{background:var(--greenbg)}
+  .msg .from{font-weight:600;font-size:14px;display:flex;justify-content:space-between;gap:8px}
+  .msg .from span{font-weight:400;color:var(--muted);font-size:12px;white-space:nowrap}
+  .msg .subj{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .msg .tags{margin-top:5px;display:flex;gap:5px;flex-wrap:wrap}
+  .tag{font-size:11.5px;padding:2px 8px;border-radius:999px;background:var(--greybg);color:var(--grey);font-weight:600}
+  .t-new{background:var(--greenbg);color:var(--green)}.t-noise{background:var(--greybg);color:var(--grey)}
+  .t-urgent{background:var(--redbg);color:var(--red)}.t-service{background:var(--bluebg);color:var(--blue)}
+  .t-check{background:var(--amberbg);color:var(--amber)}
+  section.detail{padding:22px 28px;overflow:auto;max-height:calc(100vh - 70px)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+  .card h3{margin:0 0 10px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+  .full{grid-column:1/-1}
+  pre.raw{white-space:pre-wrap;font:13.5px/1.55 ui-monospace,Menlo,Consolas,monospace;margin:0;background:#fbfbf9;border-radius:8px;padding:12px;border:1px solid var(--line)}
+  dl{display:grid;grid-template-columns:150px 1fr;gap:4px 12px;margin:0;font-size:14px}
+  dt{color:var(--muted)} dd{margin:0}
+  .missing{color:var(--amber);font-weight:600}
+  .decision{font-size:17px;font-weight:700;margin:0 0 6px}
+  .why{color:var(--muted);font-size:13.5px;margin:0}
+  ol.steps{margin:0;padding-left:20px;font-size:14px} ol.steps li{margin:3px 0}
+  .draft{white-space:pre-wrap;font-size:14px;background:#fbfbf9;border:1px dashed #c9d3cf;border-radius:8px;padding:12px}
+  .draftbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:13px}
+  .sms{background:#e9f6ee;border-radius:14px 14px 14px 4px;padding:10px 12px;font-size:14px;max-width:420px}
+  .empty{color:var(--muted);padding:60px 0;text-align:center}
+  .stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+  .stat{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-size:13px;color:var(--muted)}
+  .stat b{display:block;font-size:20px;color:var(--ink)}
+  textarea{width:100%;min-height:120px;font:inherit;border:1px solid var(--line);border-radius:8px;padding:10px}
+  .note{font-size:12.5px;color:var(--muted)}
+  .match-yes{color:var(--green);font-weight:600}.match-maybe{color:var(--amber);font-weight:600}.match-no{color:var(--grey);font-weight:600}
+  .tabs{display:flex;gap:4px;padding:10px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .tabs button{background:#fff;color:var(--ink);border-color:var(--line);padding:4px 10px;font-size:12.5px}
+  .tabs button.on{background:var(--green);color:#fff;border-color:var(--green)}
+  .banner{background:var(--green);color:#fff;border-radius:12px;padding:12px 16px;margin-bottom:14px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+  .banner .big{font-size:20px;font-weight:700} .banner s{opacity:.7}
+  .runbar{display:flex;gap:10px;align-items:center;margin-bottom:14px}
+  .msg.fresh{animation:flash 1s}
+  @keyframes flash{from{background:#d9efe7}to{background:transparent}}
+  details.ai summary{cursor:pointer;color:var(--green);font-size:13.5px;font-weight:600}
+  details.ai pre{white-space:pre-wrap;font:12.5px/1.45 ui-monospace,Menlo,Consolas,monospace;background:#0f1f1b;color:#d8efe7;border-radius:8px;padding:12px;margin:8px 0 0;max-height:360px;overflow:auto}
+  .phone{width:300px;border:10px solid #1d2725;border-radius:34px;padding:14px 10px;background:#f4f6f5;min-height:420px;margin:auto}
+  .phone .who{text-align:center;font-size:12px;color:var(--muted);margin-bottom:10px}
+  .phone .sms{margin-bottom:10px;font-size:13px}
+  .phone .t{font-size:11px;color:var(--muted);margin:-6px 0 10px 4px}
+  .task{background:#fbfbf9;border:1px dashed #c9d3cf;border-radius:8px;padding:12px;font-size:14px}
+  .task ul{margin:6px 0 0;padding-left:18px}
+  table.tests{border-collapse:collapse;width:100%;font-size:13.5px}
+  table.tests th,table.tests td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+  .pass{color:var(--green);font-weight:700}.fail{color:var(--red);font-weight:700}
+  .btnrow{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+  textarea.edit{min-height:200px;background:#fff}
+  .sent{background:var(--greenbg);color:var(--green);border-radius:8px;padding:8px 12px;font-size:13.5px;margin-top:8px}
+  .costgrid{display:grid;grid-template-columns:1fr auto;gap:4px 16px;font-size:14px}
+  .costgrid .tot{font-weight:700;border-top:1px solid var(--line);padding-top:4px}
+  pre.mail{white-space:pre-wrap;font:14px/1.5 system-ui,sans-serif;margin:0}
+  .changed{background:#fff6d6;border-radius:4px;padding:0 3px}
+  @media (max-width:900px){main{grid-template-columns:1fr}aside,section.detail{max-height:none}.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Tarnwick Climate Services · Sales inbox triage</h1>
+    <p>Prototype by Liam Repiso (fictional client, built for a practical assessment). AI reads each message; fixed business rules decide where it goes.</p>
+  </div>
+  <label class="toggle"><input type="checkbox" id="draftMode" checked> Month one: save every reply as a draft</label>
+</header>
+<main>
+  <aside>
+    <div class="inboxhead"><b>sales@tarnwick.co.uk</b><button class="ghost" id="addBtn" type="button">+ Try your own</button></div>
+    <div class="tabs" id="tabs"></div>
+    <div id="inbox"></div>
+  </aside>
+  <section class="detail" id="detail"></section>
+</main>
+
+<script>
+/* ---------- Assumptions (stated in the write-up) ---------- */
+const CFG = {
+  officeHours: { days:[1,2,3,4,5], start:8*60, end:17*60+30 },   // Mon–Fri 08:00–17:30
+  officePhone: "0113 496 0123",                                   // assumed
+  serviceDesk: "servicedesk@tarnwick.co.uk",                      // assumed
+  officeManager: "office@tarnwick.co.uk",                         // assumed (job applicants)
+  people: {
+    dana:  { name:"Dana Whitlock",  role:"air conditioning estimator", mobile:"07700 900401" },
+    marek: { name:"Marek Zielinski", role:"heating, ventilation and design & build estimator", mobile:"07700 900402" },
+    jo:    { name:"Jo Parfitt",      role:"small works coordinator", mobile:"07700 900403" },
+    callum:{ name:"Callum Hughes",   role:"sales manager (manual review)", mobile:"07700 900400" }
+  }
+};
+
+/* ---------- Mock job management system (customers + sites) ---------- */
+const JMS = [
+  { id:"C-1001", name:"Kirkgate Dental Group",      emails:["reception@kirkgatedental.co.uk"], domain:"kirkgatedental.co.uk", postcodes:["LS1 4HR"] },
+  { id:"C-1002", name:"Aire Valley Logistics Ltd",  emails:["accounts@aire-valley-logistics.com"], domain:"aire-valley-logistics.com", postcodes:["BD17 7DF"] },
+  { id:"C-1003", name:"Harrogate Grand Hotel",       emails:["maintenance@harrogategrand.co.uk"], domain:"harrogategrand.co.uk", postcodes:["HG1 2RU"] },
+  { id:"C-1004", name:"Northgate Academies Trust",   emails:["estates@northgateacademies.org.uk"], domain:"northgateacademies.org.uk", postcodes:["WF1 3QZ"] },
+  { id:"C-1005", name:"Meanwood Brewing Co",         emails:["accounts@meanwoodbrewing.co.uk"], domain:"meanwoodbrewing.co.uk", postcodes:["LS6 4QJ"] }
+];
+const FREE_MAIL = ["gmail.com","outlook.com","hotmail.com","yahoo.co.uk","icloud.com","btinternet.com","hotmail.co.uk","live.co.uk"];
+
+/* ---------- Sample inbox (fictional) ---------- */
+const INBOX = [
+ { id:1, received:"2026-12-01T09:12", from:"Priya Shah <priya.shah@calderofficepark.co.uk>", subject:"Replacement air conditioning – Calder Office Park",
+   body:`Hi,\n\nI'm the facilities manager at Calder Office Park in Wakefield (WF2 7AX). Our VRF air conditioning across three office floors is about 15 years old and two outdoor units failed this summer. We'd like to replace the whole system next year and need a quotation for budgeting.\n\nIt's a three-storey office building, roughly 2,400 m². Happy to show someone round.\n\nPriya Shah\nFacilities Manager\n01924 496 771` },
+ { id:2, received:"2026-12-01T10:05", from:"Reception <reception@tarnwick.co.uk>", subject:"PHONE MSG – Tom Reilly, Otley",
+   body:`Phone message taken 10:02\n\nTom Reilly from Reilly's Butchers in Otley rang. Wants a small split air con unit putting in the back office above the shop, it gets really hot. Asked if we could give him a rough price over the phone.\nCall back on 07700 900123.` },
+ { id:3, received:"2026-12-01T11:40", from:"Website form <noreply@tarnwick.co.uk>", subject:"New contact form submission",
+   body:`Name: Sarah Booth\nCompany: Meanwood Brewing Co\nEmail: sarah.booth@meanwoodbrewing.co.uk\nPhone: 0113 496 0877\nMessage: We're expanding the brewhouse into the unit next door (same site, LS6 4QJ) and need extraction/ventilation designing for the new fermentation room. Ideally installed by April. Can someone come and look?` },
+ { id:4, received:"2026-12-01T11:52", from:"ClimaDirect Trade <offers@climadirect-trade.com>", subject:"🔥 Winter trade deals – 20% off split systems",
+   body:`Dear trade customer,\n\nThis month only: 20% off selected split systems and free next-day delivery on orders over £500. Log in to your trade account to see prices.\n\nUnsubscribe` },
+ { id:5, received:"2026-12-01T12:30", from:"Contracts Finder Alerts <alerts@contractsfinder-mail.gov.uk>", subject:"New opportunity: HVAC maintenance framework – Leeds",
+   body:`A new opportunity matches your saved search "HVAC Yorkshire".\n\nTitle: Planned and reactive HVAC maintenance framework\nBuyer: Leeds public sector consortium\nDeadline: 16 January 2027\n\nView the opportunity online.` },
+ { id:6, received:"2026-12-01T13:15", from:"Daniel Okafor <d.okafor88@gmail.com>", subject:"Application – HVAC engineer",
+   body:`Hello,\n\nI'm an F-Gas certified HVAC engineer with six years' experience and I'd like to apply for any engineer vacancies. CV attached.\n\nKind regards,\nDaniel Okafor` },
+ { id:7, received:"2026-12-01T14:20", from:"Kirkgate Dental reception <reception@kirkgatedental.co.uk>", subject:"Annual service – engineer didn't arrive?",
+   body:`Hi,\n\nWe were expecting your engineer last Tuesday for the annual service on our air con units but nobody came. Could you let us know when it's rebooked?\n\nThanks,\nAmy – Kirkgate Dental` },
+ { id:8, received:"2026-12-05T21:40", from:"Helen Marsh <helenmarsh.littlesteps@gmail.com>", subject:"URGENT heating failed",
+   body:`Hello, our boiler has completely stopped working at Little Steps Nursery in Pudsey. We have 40 children in on Monday and the building is freezing. Can someone come out as soon as possible please? We're not an existing customer.\n\nHelen 07700 900777` },
+ { id:9, received:"2026-12-02T08:47", from:"Website form <noreply@tarnwick.co.uk>", subject:"New contact form submission",
+   body:`Name: J Wood\nCompany:\nEmail: j.wood@outlook.com\nPhone:\nMessage: need a quote for heating` },
+ { id:10, received:"2026-12-01T19:10", from:"Mark Ellis <mark.ellis@aire-valley-logistics.co.uk>", subject:"Warehouse heating – new design",
+   body:`Hi,\n\nWe're refitting our Baildon warehouse (Unit 4, Otley Road, BD17 7DF) and the current gas warm-air heaters can't keep up. We'd like a full heating design and install, possibly with destratification fans. Budget is likely £50k+. Timescale: complete by end of Q2. Photos attached.\n\nMark Ellis\nOperations Director, Aire Valley Logistics` }
+];
+
+/* ---------- What the AI step returned for each sample ----------
+   Generated by Claude using EXTRACT_PROMPT below (the same prompt the n8n workflow sends).
+   "Try your own" runs the prompt live. */
+const PRE = {
+ 1:{topic:"replacing the air conditioning at Calder Office Park",category:"new_enquiry",source:"email",contact:{name:"Priya Shah",company:"Calder Office Park",email:"priya.shah@calderofficepark.co.uk",phone:"01924 496 771"},site:{address:"Calder Office Park, Wakefield",postcode:"WF2 7AX",premises_type:"Three-storey office building (~2,400 m²)"},service_type:"air_conditioning",estimated_value:"over_50k",current_equipment:"15-year-old VRF air conditioning, two outdoor units failed",timescale:"Next year (budgeting now)",site_visit_possible:true,photos_attached:false,asks_for_price:false,summary:"Full replacement of a VRF air conditioning system across three office floors.",confidence:0.95},
+ 2:{topic:"a new air conditioning unit for your office",category:"new_enquiry",source:"phone_message",contact:{name:"Tom Reilly",company:"Reilly's Butchers",email:null,phone:"07700 900123"},site:{address:"Otley (full address not given)",postcode:null,premises_type:"Office above a butcher's shop"},service_type:"air_conditioning",estimated_value:"under_5k",current_equipment:"None mentioned",timescale:null,site_visit_possible:null,photos_attached:false,asks_for_price:true,summary:"Single small split air conditioning unit for a back office above a shop.",confidence:0.9},
+ 3:{topic:"ventilation for your new fermentation room",category:"new_enquiry",source:"web_form",contact:{name:"Sarah Booth",company:"Meanwood Brewing Co",email:"sarah.booth@meanwoodbrewing.co.uk",phone:"0113 496 0877"},site:{address:"Meanwood Brewing Co, unit next door to existing brewhouse",postcode:"LS6 4QJ",premises_type:"Brewery – new fermentation room"},service_type:"ventilation",estimated_value:"5k_to_50k",current_equipment:"None in the new unit",timescale:"Installed by April",site_visit_possible:true,photos_attached:false,asks_for_price:false,summary:"Design and install extraction/ventilation for a new fermentation room.",confidence:0.92},
+ 4:{category:"supplier_marketing",source:"email",contact:{name:null,company:"ClimaDirect Trade",email:"offers@climadirect-trade.com",phone:null},site:{address:null,postcode:null,premises_type:null},service_type:"unknown",estimated_value:"unknown",current_equipment:null,timescale:null,site_visit_possible:null,photos_attached:false,asks_for_price:false,summary:"Supplier trade promotion.",confidence:0.99},
+ 5:{category:"tender_alert",source:"email",contact:{name:null,company:"Contracts Finder",email:"alerts@contractsfinder-mail.gov.uk",phone:null},site:{address:null,postcode:null,premises_type:null},service_type:"unknown",estimated_value:"unknown",current_equipment:null,timescale:"Deadline 16 January 2027",site_visit_possible:null,photos_attached:false,asks_for_price:false,summary:"Tender alert: HVAC maintenance framework in Leeds.",confidence:0.98},
+ 6:{category:"job_application",source:"email",contact:{name:"Daniel Okafor",company:null,email:"d.okafor88@gmail.com",phone:null},site:{address:null,postcode:null,premises_type:null},service_type:"unknown",estimated_value:"unknown",current_equipment:null,timescale:null,site_visit_possible:null,photos_attached:true,asks_for_price:false,summary:"Job application from an F-Gas certified HVAC engineer.",confidence:0.98},
+ 7:{category:"existing_customer_service",source:"email",contact:{name:"Amy",company:"Kirkgate Dental",email:"reception@kirkgatedental.co.uk",phone:null},site:{address:null,postcode:null,premises_type:"Dental practice"},service_type:"air_conditioning",estimated_value:"unknown",current_equipment:"Air conditioning units on a service contract",timescale:null,site_visit_possible:null,photos_attached:false,asks_for_price:false,summary:"Existing customer chasing a missed annual service visit.",confidence:0.96},
+ 8:{category:"emergency_breakdown",source:"email",contact:{name:"Helen Marsh",company:"Little Steps Nursery",email:"helenmarsh.littlesteps@gmail.com",phone:"07700 900777"},site:{address:"Little Steps Nursery, Pudsey",postcode:null,premises_type:"Children's nursery"},service_type:"heating",estimated_value:"unknown",current_equipment:"Boiler (failed)",timescale:"Urgent – before Monday",site_visit_possible:true,photos_attached:false,asks_for_price:false,summary:"Boiler breakdown at a nursery; not an existing customer.",confidence:0.95},
+ 9:{topic:"a new heating system",category:"new_enquiry",source:"web_form",contact:{name:"J Wood",company:null,email:"j.wood@outlook.com",phone:null},site:{address:null,postcode:null,premises_type:null},service_type:"heating",estimated_value:"unknown",current_equipment:null,timescale:null,site_visit_possible:null,photos_attached:false,asks_for_price:true,summary:"Heating quote request with no other details.",confidence:0.55},
+ 10:{topic:"heating for your Baildon warehouse",category:"new_enquiry",source:"email",contact:{name:"Mark Ellis",company:"Aire Valley Logistics",email:"mark.ellis@aire-valley-logistics.co.uk",phone:null},site:{address:"Unit 4, Otley Road, Baildon",postcode:"BD17 7DF",premises_type:"Warehouse"},service_type:"design_and_build",estimated_value:"over_50k",current_equipment:"Gas warm-air heaters",timescale:"Complete by end of Q2",site_visit_possible:null,photos_attached:true,asks_for_price:false,summary:"Full heating design and install for a warehouse refit, possibly with destratification fans.",confidence:0.93}
+};
+
+/* Expected outcome per sample: the test suite checks the pipeline against these */
+const EXPECTED = {
+ 1:{kind:"lead",owner:"dana",cc:"none",out:"email"}, 2:{kind:"lead",owner:"jo",cc:"none",out:"callback"},
+ 3:{kind:"lead",owner:"marek",cc:"match",out:"email"}, 4:{kind:"noise",owner:null,cc:null,out:"none"},
+ 5:{kind:"noise",owner:null,cc:null,out:"none"}, 6:{kind:"hr",owner:null,cc:null,out:"none"},
+ 7:{kind:"service",owner:null,cc:"match",out:"email"}, 8:{kind:"emergency",owner:null,cc:"none",out:"email"},
+ 9:{kind:"lead",owner:"marek",cc:"none",out:"email"}, 10:{kind:"lead",owner:"marek",cc:"possible",out:"email"}
+};
+/* Simulated customer replies to the "missing details" question */
+const REPLIES = {
+ 9:{ text:`Hi, thanks for getting back to me. It's for our café in Headingley (14 Otley Road, LS6 3HN). There's a 20-year-old gas boiler running radiators in the café and the small flat above. Photos attached. We'd like it done in January and you can visit any weekday after 2pm.\n\nJames Wood`,
+     patch:{contact:{name:"James Wood",company:"Wood's Café"},site:{address:"14 Otley Road, Headingley",postcode:"LS6 3HN",premises_type:"Café with a small flat above"},current_equipment:"20-year-old gas boiler and radiators",estimated_value:"under_5k",timescale:"January",site_visit_possible:true,photos_attached:true,confidence:0.9,topic:"a new heating system for your café",summary:"Boiler replacement for a café and the small flat above."} },
+ 1:{ text:`Hi Dana,\n\nPhotos of the outdoor units and a typical floor attached.\n\nPriya`, patch:{photos_attached:true} }
+};
+
+const EXTRACT_PROMPT = `You triage emails arriving in the shared sales mailbox of Tarnwick Climate Services, a commercial heating, ventilation and air conditioning firm in Leeds. Messages may be emails, website form submissions or phone messages typed up by reception.
+Return ONLY a JSON object with exactly these keys:
+category: one of new_enquiry | existing_customer_service | emergency_breakdown | supplier_marketing | tender_alert | job_application | other
+  (new_enquiry = someone wanting work quoted or done, including a repair, unless they say or clearly imply they are already a Tarnwick customer; existing_customer_service = an existing customer chasing or booking a service visit or repair, e.g. mentions a previous visit, contract or engineer; emergency_breakdown = heating/cooling has completely failed and they need someone urgently)
+source: email | web_form | phone_message
+contact: {name, company, email, phone}   (null where unknown; for phone messages use the caller, not reception)
+site: {address, postcode, premises_type}
+service_type: air_conditioning | ventilation | heating | design_and_build | unknown
+estimated_value: under_5k | 5k_to_50k | over_50k | unknown   (your best estimate of job size; a single small split unit or minor works is under_5k)
+current_equipment, timescale: string or null
+site_visit_possible: true | false | null
+photos_attached: true | false
+asks_for_price: true | false
+summary: one sentence
+topic: a short phrase that completes "Thank you for contacting us about ..." (e.g. "a new heating system"), written to the customer
+confidence: 0 to 1
+Never invent details that are not in the message.`;
+
+const ORIG = JSON.parse(JSON.stringify(PRE));
+/* ---------- Business rules (deterministic, auditable) ---------- */
+function isOutOfHours(iso){
+  const d=new Date(iso), m=d.getHours()*60+d.getMinutes();
+  return !CFG.officeHours.days.includes(d.getDay()) || m<CFG.officeHours.start || m>=CFG.officeHours.end;
+}
+function norm(s){return (s||"").toLowerCase().replace(/\b(ltd|limited|plc|co|company|group|the)\b/g,"").replace(/[^a-z0-9]/g,"")}
+function customerCheck(x){
+  const email=(x.contact.email||"").toLowerCase(), domain=email.split("@")[1]||"";
+  const pc=(x.site.postcode||"").toUpperCase(), comp=norm(x.contact.company);
+  for(const c of JMS){ if(c.emails.includes(email)) return {result:"match",cust:c,how:"exact email address"}; }
+  if(domain && !FREE_MAIL.includes(domain)){ for(const c of JMS){ if(c.domain===domain) return {result:"match",cust:c,how:`company email domain (${domain})`}; } }
+  for(const c of JMS){
+    const nameHit = comp && (norm(c.name)===comp || norm(c.name).startsWith(comp) || comp.startsWith(norm(c.name)));
+    const pcHit = pc && c.postcodes.includes(pc);
+    if(nameHit && pcHit) return {result:"possible",cust:c,how:"company name and site postcode match, but the email domain is different"};
+    if(nameHit || pcHit) return {result:"possible",cust:c,how: nameHit?"similar company name":"same site postcode"};
+  }
+  return {result:"none",how:"no match on email, domain, company name or postcode"};
+}
+const MISSING_LABELS = {address:"the full site address",premises:"the type of premises",equipment:"what is installed at the moment",photos:"a few photos of the area and any existing equipment",timescale:"your ideal timescale",visit:"whether a site visit is possible, and any access times that suit"};
+function missingDetails(x){
+  const m=[];
+  if(!x.site.address||!x.site.postcode) m.push("address");
+  if(!x.site.premises_type) m.push("premises");
+  if(!x.current_equipment||/none mentioned/i.test(x.current_equipment)) m.push("equipment");
+  if(!x.photos_attached) m.push("photos");
+  if(!x.timescale) m.push("timescale");
+  if(x.site_visit_possible!==true) m.push("visit");
+  return m;
+}
+function route(x){
+  if(["supplier_marketing","tender_alert","other"].includes(x.category))
+    return {kind:"noise",owner:null,label:x.category==="tender_alert"?"Filed to Tenders":"Filed to Supplier & marketing",why:"Not an enquiry. Filed out of the way and nobody is notified. Tender alerts are kept in their own folder in case Callum wants to bid."};
+  if(x.category==="job_application")
+    return {kind:"hr",owner:null,label:"Forwarded to office manager",why:`Job applications go to ${CFG.officeManager}, not the estimators.`};
+  const cc=customerCheck(x);
+  // A repair request is only "existing customer service" if the customer check agrees.
+  // Someone we have no record of asking for a (non-urgent) repair is new work for sales.
+  let note="";
+  if(x.category==="existing_customer_service"&&cc.result!=="match"){ x={...x,category:"new_enquiry"}; note=" They asked for a repair but aren't an existing customer, so it's treated as new work rather than sent to the service desk."; }
+  if(x.category==="existing_customer_service"||(x.category==="emergency_breakdown"&&cc.result==="match"))
+    return {kind:"service",owner:null,cc,label:"Forwarded to service desk",why:`Existing customers' service and repair requests go to the service desk (${CFG.serviceDesk}), not sales.`};
+  if(x.category==="emergency_breakdown")
+    return {kind:"emergency",owner:null,cc,label:"Emergency – office number sent",why:"A breakdown from someone who isn't a customer gets the office phone number straight away, so a person can help them."};
+  let owner, why;
+  if(x.estimated_value==="under_5k"){ owner="jo"; why="Likely under £5,000, so it goes to small works whatever the job type."; }
+  else if(x.service_type==="air_conditioning"){ owner="dana"; why="Air conditioning work over £5,000 goes to Dana."; }
+  else if(["ventilation","heating","design_and_build"].includes(x.service_type)){ owner="marek"; why="Heating, ventilation and design & build work goes to Marek."+(x.estimated_value==="unknown"?" Job size unknown, so it goes by job type until the customer replies.":""); }
+  else { owner="callum"; why="Job type unclear, so Callum decides who takes it."; }
+  const review = x.confidence<0.7 || cc.result==="possible";
+  return {kind:"lead",owner,cc,review,label:`Lead → ${CFG.people[owner].name}`,why:why+note};
+}
+
+/* ---------- Draft replies (templates, so no prices or visit times can slip in) ---------- */
+function firstName(n){ if(!n) return null; const f=n.trim().split(/\s+/)[0]; return f.length>1?f:null; }
+function phoneOnly(x){ return !x.contact.email && !!x.contact.phone; }
+const CALL_QS = {address:"What's the full site address?",premises:"What type of premises is it?",equipment:"What's installed there at the moment?",photos:"Could they text or email a few photos?",timescale:"When would they like it done?",visit:"Can we visit the site, and when suits?"};
+function draftReply(x,r,ooh){
+  const hi = firstName(x.contact.name) ? `Dear ${firstName(x.contact.name)},` : "Hello,";
+  const sign = "\n\nKind regards,\nSales team\nTarnwick Climate Services";
+  if(r.kind==="emergency") return `${hi}\n\nI'm sorry to hear your heating has failed. For breakdowns, please call our office on ${CFG.officePhone} so we can speak to you directly and see how we can help.${ooh?" Our office is open Monday to Friday, 8:00 to 17:30.":""}${sign}`;
+  if(r.kind==="service") return `${hi}\n\nThank you for getting in touch. I've passed your message to our service desk, who look after service visits and repairs, and they'll contact you directly.${sign}`;
+  if(r.kind!=="lead") return null;
+  if(phoneOnly(x)) return null;   // no email address: estimator calls back instead
+  const p=CFG.people[r.owner];
+  const what = x.topic || "your enquiry";
+  let t=`${hi}\n\nThank you for contacting Tarnwick Climate Services about ${what}. `;
+  t += r.owner==="callum" ? "A member of our sales team will review it" : `${p.name}, our ${p.role}, will review it`;
+  t += ooh ? " when the office reopens.\n" : " and be in touch shortly.\n";
+  if(x.asks_for_price) t+=`\nWe don't give prices before one of our team has looked at the details, so that any figure we give you is accurate.\n`;
+  const miss=missingDetails(x);
+  if(miss.length){ t+=`\nTo help us move quickly, could you reply with:\n`+miss.map(k=>"• "+MISSING_LABELS[k]).join("\n")+"\n"; }
+  return t+sign.replace(/^\n\n/,"\n");
+}
+function smsText(x,r){
+  if(r.kind!=="lead") return null;
+  const val={under_5k:"<£5k",["5k_to_50k"]:"£5k–50k",over_50k:"£50k+",unknown:"size unknown"}[x.estimated_value];
+  const tail = phoneOnly(x) ? "Phone only – please call back"+(x.asks_for_price?" (asked for a price: don't quote until reviewed)":"")+"." : "Ack draft ready to send.";
+  return `New lead (${val}): ${x.contact.company||x.contact.name||"unknown"}${x.site.postcode?", "+x.site.postcode:""}. ${x.summary} Contact: ${x.contact.name||"?"} ${x.contact.phone||x.contact.email||""}. ${tail}`;
+}
+
+/* ---------- UI ---------- */
+const $=s=>document.querySelector(s), esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let current=null, view="inbox";
+const TRIAGED={};
+const SENT={};       // id -> {text, at}
+const UPDATED={};    // id -> list of changed field names after a customer reply   // id -> seconds from arrival to draft ready
+const SECS={1:48,2:52,3:41,4:6,5:5,6:7,7:38,8:44,9:39,10:55};
+function fmt(iso){const d=new Date(iso);return d.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})+" "+d.toTimeString().slice(0,5)}
+function tagsFor(x,r){
+  const t=[];
+  if(r.kind==="lead") t.push(['t-new',"New enquiry"]);
+  if(r.kind==="noise") t.push(['t-noise',x.category==="tender_alert"?"Tender alert":"Marketing"]);
+  if(r.kind==="hr") t.push(['t-noise',"Job applicant"]);
+  if(r.kind==="service") t.push(['t-service',"Service desk"]);
+  if(r.kind==="emergency") t.push(['t-urgent',"Breakdown"]);
+  if(r.review) t.push(['t-check',"Needs a quick check"]);
+  if(SENT[x.__id]) t.push(['t-new',"Replied"]);
+  return t.map(([c,l])=>`<span class="tag ${c}">${l}</span>`).join("");
+}
+function renderInbox(){
+  let list=INBOX.slice().sort((a,b)=>b.received.localeCompare(a.received));
+  if(view!=="inbox") list=list.filter(m=>TRIAGED[m.id]&&route(PRE[m.id]).owner===view);
+  if(!list.length){ $("#inbox").innerHTML=`<p class="note" style="padding:16px 18px">${view==="inbox"?"":"No leads for "+CFG.people[view].name+" yet. Run triage first."}</p>`; return; }
+  $("#inbox").innerHTML = list.map(m=>{
+    const x=TRIAGED[m.id]?PRE[m.id]:null; if(x) x.__id=m.id; const r=x?route(x):null;
+    return `<div class="msg ${current===m.id?"active":""}" data-id="${m.id}"><div class="from">${esc(m.from.replace(/<.*>/,"").trim())}<span>${fmt(m.received)}</span></div><div class="subj">${esc(m.subject)}</div><div class="tags">${r?tagsFor(x,r):'<span class="tag">Not triaged</span>'}</div></div>`;
+  }).join("");
+  document.querySelectorAll(".msg").forEach(el=>el.onclick=()=>show(+el.dataset.id));
+}
+function renderTabs(){
+  const t=[["inbox","Inbox"],["dana","Dana"],["marek","Marek"],["jo","Jo"],["callum","Callum"]];
+  $("#tabs").innerHTML=t.map(([k,l])=>`<button type="button" class="${view===k?"on":""}" data-v="${k}">${l}${k!=="inbox"?" ("+INBOX.filter(m=>TRIAGED[m.id]&&route(PRE[m.id]).owner===k).length+")":""}</button>`).join("");
+  document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{view=b.dataset.v;renderTabs();renderInbox();view==="inbox"?(current=null,renderInbox(),home()):estimatorView(view);});
+}
+function banner(){
+  const done=Object.keys(TRIAGED).length, secs=Object.values(TRIAGED);
+  const avg=secs.length?Math.round(secs.reduce((a,b)=>a+b,0)/secs.length):null;
+  return `<div class="banner"><div><div>First reply today</div><div class="big"><s>2–3 days</s> → ${avg?"under "+Math.ceil(avg/60)+" min":"under 2 min"}</div></div><div>Last month an unread email cost a <b>£40,000</b> job. With this, every genuine enquiry has a draft reply and the right estimator has a text within minutes.</div></div>`;
+}
+function home(){
+  const done=Object.keys(TRIAGED).length===INBOX.length;
+  $("#detail").innerHTML = banner()+`<div class="runbar"><button id="runBtn" type="button" ${done?"disabled":""}>${done?"Inbox triaged":"▶ Run triage on the inbox"}</button><button id="resetBtn" class="ghost" type="button">Reset</button><span class="note">Processes the ${INBOX.length} messages one by one, as the n8n workflow would when they arrive.</span></div>`+(done?summaryStats()+`<div class="btnrow"><button id="testBtn" class="ghost" type="button">✓ Run tests</button>${sampleFn?'<button id="liveTestBtn" class="ghost" type="button">✓ Run tests with a fresh AI reading</button>':""}<button id="sumBtn" class="ghost" type="button">✉ Preview Callum's 8:00 summary</button></div><div id="testOut"></div><div id="summaryOut"></div>`+costPanel():`<div class="card"><p class="empty" style="padding:30px 0">${INBOX.length} messages waiting. Only some are genuine enquiries.</p></div>`+costPanel());
+  if(done){ $("#testBtn").onclick=()=>runTests(false); if($("#liveTestBtn")) $("#liveTestBtn").onclick=()=>runTests(true); $("#sumBtn").onclick=morningSummary; }
+  $("#runBtn").onclick=runTriage; $("#resetBtn").onclick=()=>{for(const k in TRIAGED) delete TRIAGED[k]; location.reload(); return; current=null; view="inbox"; renderTabs(); renderInbox(); home();};
+}
+async function runTriage(){
+  $("#runBtn").disabled=true;
+  const order=INBOX.slice().sort((a,b)=>a.received.localeCompare(b.received));
+  for(const m of order){
+    if(TRIAGED[m.id]) continue;
+    $("#runBtn").textContent="Triaging: "+m.subject.slice(0,40)+"…";
+    await new Promise(r=>setTimeout(r,450));
+    TRIAGED[m.id]=SECS[m.id]||45; renderInbox(); renderTabs();
+    const el=document.querySelector(`.msg[data-id="${m.id}"]`); if(el) el.classList.add("fresh");
+  }
+  home();
+}
+function estimatorView(k){
+  const p=CFG.people[k];
+  const leads=INBOX.filter(m=>TRIAGED[m.id]&&route(PRE[m.id]).owner===k).sort((a,b)=>a.received.localeCompare(b.received));
+  $("#detail").innerHTML=`<div class="grid"><div class="card"><h3>${esc(p.name)} · ${esc(p.role)}</h3><p class="why">Estimators are rarely at a desk, so each new lead arrives as a text with everything needed to act, plus the full lead in the job management system.</p><p class="why" style="margin-top:8px">${leads.length} lead${leads.length===1?"":"s"} today. Click one in the list for the full detail.</p></div>
+  <div class="card"><div class="phone"><div class="who">Messages · Tarnwick Leads</div>${leads.length?leads.map(m=>{const x=PRE[m.id],r=route(x),o=isOutOfHours(m.received);const d=new Date(m.received);const sent=o?"08:00 next working day":new Date(d.getTime()+TRIAGED[m.id]*1000).toTimeString().slice(0,5);return `<div class="sms">${esc(smsText(x,r))}</div><div class="t">${esc(sent)}</div>`}).join(""):'<p class="note">No texts yet.</p>'}</div></div></div>`;
+}
+function outcomeOf(x){ const r=route(x); return {kind:r.kind,owner:r.owner,cc:r.cc?r.cc.result:null,out:(r.kind==="lead"&&phoneOnly(x))?"callback":(draftReply(x,r,false)?"email":"none")}; }
+function testRow(id,got){
+  const e=EXPECTED[id], keys=["kind","owner","cc","out"], ok=keys.every(k=>e[k]===got[k]);
+  const m=INBOX.find(m=>m.id===id);
+  return {ok,html:`<tr><td>${esc(m.subject.slice(0,42))}</td><td>${keys.map(k=>`${k}: <b>${esc(String(got[k]))}</b>${e[k]!==got[k]?` <span class="fail">(expected ${esc(String(e[k]))})</span>`:""}`).join("<br>")}</td><td class="${ok?"pass":"fail"}">${ok?"PASS":"FAIL"}</td></tr>`};
+}
+async function runTests(live){
+  const ids=Object.keys(EXPECTED).map(Number), rows=[]; let passed=0;
+  const box=$("#testOut"); box.innerHTML=`<p class="note">${live?"Re-reading every sample with Claude, then checking the result…":"Checking…"}</p>`;
+  for(const id of ids){
+    let x=JSON.parse(JSON.stringify(ORIG[id]));
+    if(live){ try{ const m=INBOX.find(m=>m.id===id); x=await sampleFn.json(EXTRACT_PROMPT+"\n\nMESSAGE:\nFrom: "+m.from+"\nReceived: "+m.received+"\nSubject: "+m.subject+"\n\n"+m.body,{modelTier:"default"}); x.contact=x.contact||{}; x.site=x.site||{}; }catch(e){ rows.push(`<tr><td colspan="3" class="fail">Live call failed: ${esc(e.message||e.code)}</td></tr>`); continue; } }
+    const t=testRow(id,outcomeOf(x)); if(t.ok) passed++; rows.push(t.html);
+    box.innerHTML=`<p><b class="${passed===rows.length?"pass":"fail"}">${passed}/${rows.length} passed</b>${live?" (fresh AI reading)":""}</p><table class="tests"><tr><th>Message</th><th>Result</th><th></th></tr>${rows.join("")}</table>`;
+  }
+  box.insertAdjacentHTML("beforeend",`<p class="note" style="margin-top:8px">Each sample has an expected answer agreed from the client call. These tests run before any prompt or rule change goes live, so a change can't quietly break routing.</p>`);
+}
+function costPanel(){
+  // Estimates; stated as assumptions in the write-up
+  const perMonth=60*22, aiGBP=perMonth*(1500*2.4+300*12)/1e6; // ~1,500 tokens in / 300 out per email, ~£2.40 / £12 per million tokens
+  const sms=45*4.3*0.04, host=20;
+  const total=aiGBP+sms+host;
+  return `<div class="card"><h3>Running cost and payback (estimate)</h3><div class="costgrid">
+   <span>AI reading ~${perMonth.toLocaleString()} emails a month</span><span>£${aiGBP.toFixed(0)}</span>
+   <span>Texts to estimators (~${Math.round(45*4.3)} leads)</span><span>£${sms.toFixed(0)}</span>
+   <span>n8n hosting</span><span>£${host}</span>
+   <span class="tot">Per month</span><span class="tot">≈ £${Math.round(total)}</span></div>
+   <p class="why" style="margin-top:10px">One £40,000 job lost in a month costs over 80 years of running this. Winning back <b>one small £5k job a year</b> pays for it, before counting the estimators' time no longer spent sorting ~50 irrelevant emails a day.</p></div>`;
+}
+function morningSummary(){
+  const ids=Object.keys(TRIAGED).map(Number), leads=ids.filter(id=>route(PRE[id]).kind==="lead");
+  const by=k=>leads.filter(id=>route(PRE[id]).owner===k);
+  const line=id=>{const x=PRE[id];return `  • ${x.contact.company||x.contact.name||"Unknown"}${x.site.postcode?" ("+x.site.postcode+")":""}: ${x.summary}`;};
+  const waiting=leads.filter(id=>!phoneOnly(PRE[id])&&!SENT[id]);
+  const check=leads.filter(id=>route(PRE[id]).review);
+  const late=waiting.filter(id=>!isOutOfHours(INBOX.find(m=>m.id===id).received));
+  const sec=(t,arr)=>arr.length?`${t}\n${arr.map(line).join("\n")}\n`:"";
+  const txt=`To: Callum Hughes\nSubject: Sales inbox – 8:00 summary\n\nMorning Callum,\n\n${leads.length} new enquiries since yesterday morning, ${ids.length-leads.length} other messages filed or forwarded.\n\n`+
+    ["dana","marek","jo"].map(k=>sec(`${CFG.people[k].name} (${by(k).length})`,by(k))).join("\n")+
+    `\n`+(check.length?sec("Needs your check",check)+"\n":"")+
+    (waiting.length?sec("Acknowledgement drafts not yet sent",waiting):"All acknowledgements sent.\n")+
+    (late.length?`\n⚠ ${late.length} in-hours enquir${late.length===1?"y has":"ies have"} gone over the 1-hour target.\n`:"\nNo enquiries missed the 1-hour target.\n")+
+    `\nTarnwick inbox assistant`;
+  $("#summaryOut").innerHTML=`<div class="card"><h3>Callum's 8:00 email (preview)</h3><pre class="mail">${esc(txt)}</pre></div>`;
+}
+function simulateReply(id){
+  const R=REPLIES[id], x=PRE[id], changed=[];
+  const before=route(x).owner;
+  for(const [k,v] of Object.entries(R.patch)){
+    if(typeof v==="object"&&v){ for(const [k2,v2] of Object.entries(v)){ if(x[k][k2]!==v2){x[k][k2]=v2;changed.push(k2);} } }
+    else if(x[k]!==v){ x[k]=v; changed.push(k); }
+  }
+  INBOX.find(m=>m.id===id).thread=(INBOX.find(m=>m.id===id).thread||[]).concat([{at:new Date().toTimeString().slice(0,5),text:R.text}]);
+  delete REPLIES[id];
+  const after=route(x).owner;
+  UPDATED[id]={fields:changed,moved:before!==after?[before,after]:null};
+  renderTabs(); show(id);
+}
+function summaryStats(){
+  const rs=INBOX.filter(m=>TRIAGED[m.id]).map(m=>route(PRE[m.id]));
+  const c=k=>rs.filter(r=>r.kind===k).length;
+  return `<div class="stats"><div class="stat"><b>${INBOX.length}</b>messages in</div><div class="stat"><b>${c("lead")}</b>genuine enquiries</div><div class="stat"><b>${c("noise")+c("hr")}</b>filed, nobody disturbed</div><div class="stat"><b>${c("service")+c("emergency")}</b>sent to service / office</div><div class="stat"><b>&lt; 2 min</b>to a draft acknowledgement</div></div>`;
+}
+function show(id){
+  current=id; renderInbox();
+  const m=INBOX.find(m=>m.id===id);
+  if(!TRIAGED[id]){ $("#detail").innerHTML=`<div class="card full"><h3>Incoming · ${esc(fmt(m.received))}</h3><p style="margin:0 0 6px"><b>${esc(m.from)}</b><br>${esc(m.subject)}</p><pre class="raw">${esc(m.body)}</pre><p class="note">Not triaged yet. <a href="#" id="goRun">Run triage</a> to see what happens to it.</p></div>`; $("#goRun").onclick=e=>{e.preventDefault();current=null;home();runTriage();}; return; }
+  const x=PRE[id], r=route(x), ooh=isOutOfHours(m.received), U=UPDATED[id];
+  const hl=(k,v)=>U&&U.fields.includes(k)?`<span class="changed">${v}</span>`:v;
+  const draftOn=$("#draftMode").checked, reply=draftReply(x,r,ooh), sms=smsText(x,r);
+  const miss = r.kind==="lead" ? missingDetails(x) : [];
+  const ccHtml = r.cc ? `<p class="${r.cc.result==="match"?"match-yes":r.cc.result==="possible"?"match-maybe":"match-no"}">${r.cc.result==="match"?"Existing customer: "+esc(r.cc.cust.name)+" ("+r.cc.cust.id+")":r.cc.result==="possible"?"Possible match: "+esc(r.cc.cust.name)+" ("+r.cc.cust.id+")":"New customer"}</p><p class="why">Checked by ${esc(r.cc.how)}.${r.cc.result==="possible"?" Held for a person to confirm before anything is created, to avoid a duplicate record.":r.cc.result==="match"?" The lead is attached to the existing record. No duplicate is created.":(r.kind==="lead"?" A new customer and site will be created with the lead.":" No record is created for this type of message.")}</p>` : `<p class="why">Not needed for this type of message.</p>`;
+  const steps=[];
+  steps.push(`AI triage: <b>${esc(x.category.replace(/_/g," "))}</b> (confidence ${Math.round(x.confidence*100)}%)`);
+  if(r.kind==="lead"){
+    steps.push(r.cc.result==="possible"?"Lead held, Callum asked to confirm the customer match":`Lead created in the job management system${r.cc.result==="match"?" against "+r.cc.cust.id:""}`);
+    if(phoneOnly(x)) steps.push(`No email address, so a call-back task is created for ${CFG.people[r.owner].name} with a checklist of what to ask`);
+    else steps.push(`Acknowledgement ${draftOn?"saved as a draft in the sales mailbox":"sent"}${ooh?" (out-of-hours wording)":""}`);
+    steps.push(`Text ${ooh?"queued for 08:00 to":"sent to"} ${CFG.people[r.owner].name} (${CFG.people[r.owner].mobile})`);
+    steps.push(phoneOnly(x)?"Reminder if the call-back isn't logged within 45 minutes, escalated to Callum at 60":"Reminder if the acknowledgement isn't sent within 45 minutes, escalated to Callum at 60");
+  } else if(r.kind==="emergency"){ steps.push(`Reply with office number ${draftOn?"saved as a draft and flagged urgent":"sent"}`); steps.push(ooh?"Out of hours: the reply gives no visit time":"Reception alerted to expect the call"); }
+  else if(r.kind==="service"){ steps.push(`Forwarded to ${CFG.serviceDesk}`); steps.push(`Holding reply ${draftOn?"saved as a draft":"sent"}`); }
+  else { steps.push(r.label); steps.push("No reply, no notification"); }
+  const task = (r.kind==="lead"&&phoneOnly(x)) ? `<div class="card full"><h3>Call-back task for ${esc(CFG.people[r.owner].name)}</h3><div class="task"><b>Call ${esc(x.contact.name||"the caller")} on ${esc(x.contact.phone)}</b>${ooh?" (next working day)":""}<ul>${missingDetails(x).map(k=>"<li>"+esc(CALL_QS[k])+"</li>").join("")}${x.asks_for_price?"<li>They asked for a rough price: explain we'll confirm costs once we've seen the details.</li>":""}<li>Log the call in the job management system.</li></ul></div></div>` : "";
+  $("#detail").innerHTML = `
+  <div class="grid">
+    <div class="card full"><h3>Incoming · ${esc(fmt(m.received))}${ooh?" · <span style='color:var(--amber)'>out of hours</span>":""}</h3><p style="margin:0 0 6px"><b>${esc(m.from)}</b><br>${esc(m.subject)}</p><pre class="raw">${esc(m.body)}</pre>${(m.thread||[]).map(t=>`<p style="margin:12px 0 6px"><b>Customer reply</b> · ${esc(t.at)}</p><pre class="raw">${esc(t.text)}</pre>`).join("")}${U?`<p class="sent">Reply read by the AI: lead updated (${esc(U.fields.join(", "))}).${U.moved?` Now likely under £5k, so it moved from ${esc(CFG.people[U.moved[0]].name)} to ${esc(CFG.people[U.moved[1]].name)} automatically.`:""}</p>`:""}</div>
+    <div class="card"><h3>Decision</h3><p class="decision">${esc(r.label)}</p><p class="why">${esc(r.why)}</p>${r.review?`<p class="match-maybe" style="margin:8px 0 0">Flagged for a quick human check${x.confidence<0.7?" (low AI confidence)":""}.</p>`:""}</div>
+    <div class="card"><h3>Existing customer check</h3>${ccHtml}</div>
+    <div class="card"><h3>What the AI pulled out</h3><dl>
+      <dt>Source</dt><dd>${esc(x.source.replace("_"," "))}</dd>
+      <dt>Contact</dt><dd>${esc([x.contact.name,x.contact.company].filter(Boolean).join(", ")||"—")}<br>${esc([x.contact.email,x.contact.phone].filter(Boolean).join(" · "))}</dd>
+      <dt>Site</dt><dd>${hl("address",esc([x.site.address,x.site.postcode].filter(Boolean).join(", ")||"—"))}</dd>
+      <dt>Premises</dt><dd>${hl("premises_type",esc(x.site.premises_type||"—"))}</dd>
+      <dt>Job type</dt><dd>${esc(x.service_type.replace(/_/g," "))}</dd>
+      <dt>Likely size</dt><dd>${esc({under_5k:"Under £5k","5k_to_50k":"£5k–£50k",over_50k:"Over £50k",unknown:"Unknown"}[x.estimated_value])}</dd>
+      <dt>Installed now</dt><dd>${hl("current_equipment",esc(x.current_equipment||"—"))}</dd>
+      <dt>Timescale</dt><dd>${hl("timescale",esc(x.timescale||"—"))}</dd>
+      ${r.kind==="lead"?(miss.length?`<dt>Missing</dt><dd class="missing">${miss.map(k=>esc(MISSING_LABELS[k])).join("; ")}</dd>`:`<dt>Missing</dt><dd class="match-yes">Nothing – ready for the estimator</dd>`):""}
+    </dl></div>
+    <div class="card"><h3>What happens</h3><ol class="steps">${steps.map(s=>`<li>${s}</li>`).join("")}</ol></div>
+    ${reply?`<div class="card full"><h3>Reply to customer</h3><div class="draftbar"><span>To: ${esc(x.contact.email)}</span><span class="tag ${SENT[id]||!draftOn?"t-new":"t-check"}">${SENT[id]?"Sent":draftOn?"Draft – waiting for a person to send":"Sent automatically"}</span></div>${SENT[id]?`<div class="draft">${esc(SENT[id].text)}</div><p class="sent">Approved and sent by the sales team at ${esc(SENT[id].at)}.${REPLIES[id]?` <a href="#" id="simReply">Simulate the customer's reply →</a>`:""}</p>`:draftOn?`<textarea class="edit draft" id="draftEdit">${esc(reply)}</textarea><div style="margin-top:8px;display:flex;gap:10px;align-items:center"><button id="approveBtn" type="button">Approve and send</button><span class="note">Month one: a person checks and can edit every email before it goes.</span></div>`:`<div class="draft">${esc(reply)}</div>`}</div>`:""}
+    ${task}
+    ${sms?`<div class="card full"><h3>Text message to estimator</h3><div class="sms">${esc(sms)}</div></div>`:""}
+    <div class="card full"><details class="ai"><summary>Show AI output (raw JSON from Claude)</summary><p class="note" style="margin:8px 0 0">Claude only reads and extracts. Everything above (routing, customer check, replies, texts) is decided by plain code from these fields, so it's predictable and testable.</p><pre>${esc(JSON.stringify(x,(k,v)=>k==="__id"?undefined:v,2))}</pre></details></div>
+  </div>`;
+}
+document.addEventListener("click",e=>{
+  if(e.target.id==="approveBtn"){ const t=$("#draftEdit").value; if(/£\s?\d/.test(t)){ alertBox("Blocked: this email contains a price. Prices are never sent from the inbox assistant."); return; } SENT[current]={text:t,at:new Date().toTimeString().slice(0,5)}; renderInbox(); show(current); }
+  if(e.target.id==="simReply"){ e.preventDefault(); simulateReply(current); }
+});
+function alertBox(msg){ const b=document.createElement("p"); b.className="sent"; b.style.background="var(--redbg)"; b.style.color="var(--red)"; b.textContent=msg; $("#approveBtn").parentNode.after(b); }
+$("#draftMode").onchange=()=>{ if(current&&view==="inbox") show(current); };
+
+/* ---------- Try your own: runs the extraction prompt live with Claude ---------- */
+let sampleFn=null;
+(async()=>{ try{ sampleFn = window.claude ? await window.claude.use("sample") : null; }catch(e){ sampleFn=null; } if(!sampleFn) $("#addBtn").style.display="none"; })();
+$("#addBtn").onclick=()=>{
+  current=null; view="inbox"; renderTabs(); renderInbox();
+  $("#detail").innerHTML=`<div class="card"><h3>Paste any email, web form or phone message</h3><textarea id="own" placeholder="e.g. Hi, our restaurant kitchen extraction keeps tripping out..."></textarea><p class="note">Claude reads it with the same prompt the n8n workflow uses; the business rules then route it.</p><button id="runOwn" type="button">Triage it</button> <span id="ownStatus" class="note"></span></div>`;
+  $("#runOwn").onclick=async()=>{
+    const body=$("#own").value.trim(); if(!body) return;
+    $("#runOwn").disabled=true; $("#ownStatus").textContent="Reading…"; const t0=performance.now();
+    try{
+      const x = await sampleFn.json(EXTRACT_PROMPT+"\n\nMESSAGE:\n"+body,{modelTier:"default"});
+      x.contact=x.contact||{}; x.site=x.site||{};
+      const id=Math.max(...INBOX.map(m=>m.id))+1;
+      INBOX.push({id,received:new Date().toISOString().slice(0,16),from:(x.contact.name||"Unknown sender")+(x.contact.email?` <${x.contact.email}>`:""),subject:x.summary||"New message",body});
+      PRE[id]=x; TRIAGED[id]=Math.round((performance.now()-t0)/1000)||5; renderTabs(); show(id);
+    }catch(e){ $("#ownStatus").textContent="Couldn't triage that one: "+(e.message||e.code||"error"); $("#runOwn").disabled=false; }
+  };
+};
+
+renderTabs(); renderInbox(); home();
+</script>
+</body>
+</html>

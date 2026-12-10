@@ -82,4 +82,4 @@ Run it silently alongside the team for a week and compare its routing with what 
 
 ---
 
-Built by [Liam Repiso](https://github.com/Caratacus888) with Claude Code.
+Built with Claude Code.

@@ -80,6 +80,11 @@
   .costgrid .tot{font-weight:700;border-top:1px solid var(--line);padding-top:4px}
   pre.mail{white-space:pre-wrap;font:14px/1.5 system-ui,sans-serif;margin:0}
   .changed{background:#fff6d6;border-radius:4px;padding:0 3px}
+  table.data{border-collapse:collapse;width:100%;font-size:13px} table.data th,table.data td{border-bottom:1px solid var(--line);padding:5px 7px;text-align:left;vertical-align:top;white-space:nowrap} table.data th{background:#f3f5f4;font-weight:600}
+  pre.sql{background:#0f1f1b;color:#cdebe1;border-radius:8px;padding:10px 12px;font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace;margin:14px 0 6px;white-space:pre-wrap}
+  .bars div{display:flex;align-items:center;gap:8px;font-size:13px;margin:4px 0} .bars span.b{height:14px;background:var(--green);border-radius:3px} .bars span.l{width:150px;color:var(--muted)}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px} .kpi{border:1px solid var(--line);border-radius:10px;padding:10px 12px} .kpi b{display:block;font-size:22px} .kpi span{font-size:12.5px;color:var(--muted)}
+  @media (max-width:900px){.kpis{grid-template-columns:1fr 1fr}}
   @media (max-width:900px){main{grid-template-columns:1fr}aside,section.detail{max-height:none}.grid{grid-template-columns:1fr}}
 </style>
 </head>
@@ -301,7 +306,7 @@ function tagsFor(x,r){
 }
 function renderInbox(){
   let list=INBOX.slice().sort((a,b)=>b.received.localeCompare(a.received));
-  if(view!=="inbox") list=list.filter(m=>TRIAGED[m.id]&&route(PRE[m.id]).owner===view);
+  if(view!=="inbox"&&view!=="data") list=list.filter(m=>TRIAGED[m.id]&&route(PRE[m.id]).owner===view);
   if(!list.length){ $("#inbox").innerHTML=`<p class="note" style="padding:16px 18px">${view==="inbox"?"":"No leads for "+CFG.people[view].name+" yet. Run triage first."}</p>`; return; }
   $("#inbox").innerHTML = list.map(m=>{
     const x=TRIAGED[m.id]?PRE[m.id]:null; if(x) x.__id=m.id; const r=x?route(x):null;
@@ -310,9 +315,9 @@ function renderInbox(){
   document.querySelectorAll(".msg").forEach(el=>el.onclick=()=>show(+el.dataset.id));
 }
 function renderTabs(){
-  const t=[["inbox","Inbox"],["dana","Dana"],["marek","Marek"],["jo","Jo"],["callum","Callum"]];
-  $("#tabs").innerHTML=t.map(([k,l])=>`<button type="button" class="${view===k?"on":""}" data-v="${k}">${l}${k!=="inbox"?" ("+INBOX.filter(m=>TRIAGED[m.id]&&route(PRE[m.id]).owner===k).length+")":""}</button>`).join("");
-  document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{view=b.dataset.v;renderTabs();renderInbox();view==="inbox"?(current=null,renderInbox(),home()):estimatorView(view);});
+  const t=[["inbox","Inbox"],["data","Data"],["dana","Dana"],["marek","Marek"],["jo","Jo"],["callum","Callum"]];
+  $("#tabs").innerHTML=t.map(([k,l])=>`<button type="button" class="${view===k?"on":""}" data-v="${k}">${l}${k!=="inbox"&&k!=="data"?" ("+INBOX.filter(m=>TRIAGED[m.id]&&route(PRE[m.id]).owner===k).length+")":""}</button>`).join("");
+  document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{view=b.dataset.v;renderTabs();renderInbox();view==="inbox"?(current=null,renderInbox(),home()):view==="data"?(current=null,renderInbox(),dataView()):estimatorView(view);});
 }
 function banner(){
   const done=Object.keys(TRIAGED).length, secs=Object.values(TRIAGED);
@@ -321,8 +326,8 @@ function banner(){
 }
 function home(){
   const done=Object.keys(TRIAGED).length===INBOX.length;
-  $("#detail").innerHTML = banner()+`<div class="runbar"><button id="runBtn" type="button" ${done?"disabled":""}>${done?"Inbox triaged":"▶ Run triage on the inbox"}</button><button id="resetBtn" class="ghost" type="button">Reset</button><span class="note">Processes the ${INBOX.length} messages one by one, as the n8n workflow would when they arrive.</span></div>`+(done?summaryStats()+`<div class="btnrow"><button id="testBtn" class="ghost" type="button">✓ Run tests</button>${sampleFn?'<button id="liveTestBtn" class="ghost" type="button">✓ Run tests with a fresh AI reading</button>':""}<button id="sumBtn" class="ghost" type="button">✉ Preview Callum's 8:00 summary</button></div><div id="testOut"></div><div id="summaryOut"></div>`+costPanel():`<div class="card"><p class="empty" style="padding:30px 0">${INBOX.length} messages waiting. Only some are genuine enquiries.</p></div>`+costPanel());
-  if(done){ $("#testBtn").onclick=()=>runTests(false); if($("#liveTestBtn")) $("#liveTestBtn").onclick=()=>runTests(true); $("#sumBtn").onclick=morningSummary; }
+  $("#detail").innerHTML = banner()+`<div class="runbar"><button id="runBtn" type="button" ${done?"disabled":""}>${done?"Inbox triaged":"▶ Run triage on the inbox"}</button><button id="resetBtn" class="ghost" type="button">Reset</button><span class="note">Processes the ${INBOX.length} messages one by one, as the n8n workflow would when they arrive.</span></div>`+(done?summaryStats()+`<div class="btnrow"><button id="dataBtn" type="button">See the data &amp; SQL →</button><button id="testBtn" class="ghost" type="button">✓ Run tests</button>${sampleFn?'<button id="liveTestBtn" class="ghost" type="button">✓ Run tests with a fresh AI reading</button>':""}<button id="sumBtn" class="ghost" type="button">✉ Preview Callum's 8:00 summary</button></div><div id="testOut"></div><div id="summaryOut"></div>`+costPanel():`<div class="card"><p class="empty" style="padding:30px 0">${INBOX.length} messages waiting. Only some are genuine enquiries.</p></div>`+costPanel());
+  if(done){ $("#dataBtn").onclick=()=>{view="data";current=null;renderTabs();renderInbox();dataView();}; $("#testBtn").onclick=()=>runTests(false); if($("#liveTestBtn")) $("#liveTestBtn").onclick=()=>runTests(true); $("#sumBtn").onclick=morningSummary; }
   $("#runBtn").onclick=runTriage; $("#resetBtn").onclick=()=>{for(const k in TRIAGED) delete TRIAGED[k]; location.reload(); return; current=null; view="inbox"; renderTabs(); renderInbox(); home();};
 }
 async function runTriage(){
@@ -456,6 +461,62 @@ document.addEventListener("click",e=>{
 });
 function alertBox(msg){ const b=document.createElement("p"); b.className="sent"; b.style.background="var(--redbg)"; b.style.color="var(--red)"; b.textContent=msg; $("#approveBtn").parentNode.after(b); }
 $("#draftMode").onchange=()=>{ if(current&&view==="inbox") show(current); };
+
+/* ---------- Data view: every triaged message as a clean table row, with example SQL and CSV export ---------- */
+let downloadsFn=null;
+(async()=>{ try{ downloadsFn = window.claude ? await window.claude.use("downloads") : null; }catch(e){ downloadsFn=null; } })();
+function rows(){
+  return INBOX.filter(m=>TRIAGED[m.id]).slice().sort((a,b)=>a.received.localeCompare(b.received)).map(m=>{
+    const x=PRE[m.id], r=route(x);
+    const routed = r.kind==="lead"?CFG.people[r.owner].name : {service:"Service desk",emergency:"Office (breakdown)",hr:"Office manager",noise:"Filed"}[r.kind];
+    const reply = r.kind==="lead"&&phoneOnly(x) ? "call-back task" : SENT[m.id] ? "sent" : draftReply(x,r,false) ? "draft" : "none";
+    return {
+      id:m.id, received:m.received.replace("T"," "),
+      contact:x.contact.name||"", company:x.contact.company||"",
+      category:x.category, routed_to:routed,
+      service_type:x.service_type, estimated_value:x.estimated_value,
+      postcode:x.site.postcode||"",
+      customer_status:r.cc?r.cc.result:"", customer_id:r.cc&&r.cc.cust?r.cc.cust.id:"",
+      out_of_hours:isOutOfHours(m.received)?"yes":"no",
+      missing:r.kind==="lead"?missingDetails(x).join("; "):"",
+      flagged:r.review?"yes":"no",
+      ai_confidence:x.confidence, reply
+    };
+  });
+}
+function dataView(){
+  const R=rows();
+  if(!R.length){ $("#detail").innerHTML=`<div class="card"><p class="note">Run triage on the inbox first to build the data.</p></div>`; return; }
+  const leads=R.filter(r=>["Dana Whitlock","Marek Zielinski","Jo Parfitt","Callum Hughes"].includes(r.routed_to));
+  const count=(arr,f)=>{const c={};arr.forEach(r=>{const k=f(r);c[k]=(c[k]||0)+1});return Object.entries(c).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));};
+  const byRoute=count(R,r=>r.routed_to), byEst=count(leads,r=>r.routed_to);
+  const bars=(arr,color)=>{const mx=Math.max(1,...arr.map(a=>a[1]));return `<div class="bars">${arr.map(([k,n])=>`<div><span class="l">${esc(k)}</span><span class="b" style="width:${Math.round(n/mx*170)}px${color?";background:"+color:""}"></span>${n}</div>`).join("")}</div>`;};
+  const missRows=leads.filter(r=>r.missing);
+  const cols=Object.keys(R[0]);
+  const q=(sql,head,body)=>`<pre class="sql">${esc(sql)}</pre><table class="data"><tr>${head.map(h=>`<th>${esc(h)}</th>`).join("")}</tr>${body.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join("")}</tr>`).join("")||`<tr><td colspan="${head.length}">No rows</td></tr>`}</table>`;
+  const sizeOrder={over_50k:0,"5k_to_50k":1,under_5k:2,unknown:3};
+  $("#detail").innerHTML=`<div class="grid">
+   <div class="card full"><h3>At a glance</h3><div class="kpis">
+     <div class="kpi"><b>${leads.length}/${R.length}</b><span>messages were genuine enquiries</span></div>
+     <div class="kpi"><b>${R.filter(r=>r.out_of_hours==="yes").length}</b><span>arrived out of hours, still handled</span></div>
+     <div class="kpi"><b>${missRows.length}</b><span>leads missing key details (asked for in the reply)</span></div>
+     <div class="kpi"><b>${R.filter(r=>r.flagged==="yes").length}</b><span>flagged for a quick human check</span></div></div></div>
+   <div class="card"><h3>Where every message went</h3>${bars(byRoute)}</div>
+   <div class="card"><h3>New leads by estimator</h3>${bars(byEst,"var(--blue)")}</div>
+   <div class="card full"><h3>The triaged data (table: enquiries)</h3><div style="overflow:auto"><table class="data"><tr>${cols.map(c=>`<th>${c}</th>`).join("")}</tr>${R.map(r=>`<tr>${cols.map(c=>`<td>${esc(r[c])}</td>`).join("")}</tr>`).join("")}</table></div>
+     <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button id="csvBtn" class="ghost" type="button">⬇ Export to CSV</button> <span class="note">Every message becomes a clean row, ready to open in Excel, load into a SQL database or report on in Power BI.</span></div></div>
+   <div class="card full"><h3>Example SQL on this table</h3><p class="note">Results are calculated live from the table above.</p>
+     ${q("SELECT routed_to, COUNT(*) AS messages\nFROM enquiries\nGROUP BY routed_to\nORDER BY messages DESC;",["routed_to","messages"],byRoute)}
+     ${q("SELECT company, contact, routed_to, estimated_value\nFROM enquiries\nWHERE category = 'new_enquiry'\n  AND estimated_value IN ('over_50k', '5k_to_50k')\nORDER BY estimated_value DESC;",["company","contact","routed_to","estimated_value"],leads.filter(r=>["over_50k","5k_to_50k"].includes(r.estimated_value)).sort((a,b)=>sizeOrder[a.estimated_value]-sizeOrder[b.estimated_value]).map(r=>[r.company||"(none)",r.contact,r.routed_to,r.estimated_value]))}
+     ${q("SELECT contact, routed_to, missing\nFROM enquiries\nWHERE missing <> ''\nORDER BY contact;",["contact","routed_to","missing"],missRows.slice().sort((a,b)=>a.contact.localeCompare(b.contact)).map(r=>[r.contact||"(unknown)",r.routed_to,r.missing]))}
+     ${q("SELECT received, contact, routed_to\nFROM enquiries\nWHERE out_of_hours = 'yes'\nORDER BY received;",["received","contact","routed_to"],R.filter(r=>r.out_of_hours==="yes").map(r=>[r.received,r.contact||r.company||"(unknown)",r.routed_to]))}
+   </div></div>`;
+  $("#csvBtn").onclick=()=>{
+    const csv=[cols.join(",")].concat(R.map(r=>cols.map(c=>`"${String(r[c]).replace(/"/g,'""')}"`).join(","))).join("\n");
+    if(downloadsFn){ downloadsFn.save({filename:"tarnwick-enquiries.csv",data:csv}).catch(()=>{}); return; }
+    const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"})); a.download="tarnwick-enquiries.csv"; document.body.appendChild(a); a.click(); a.remove();
+  };
+}
 
 /* ---------- Try your own: runs the extraction prompt live with Claude ---------- */
 let sampleFn=null;

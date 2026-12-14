@@ -65,6 +65,7 @@ Each of the 10 sample messages has an expected outcome agreed from the client br
 Open the [live demo](https://caratacus888.github.io/ai-enquiry-triage/), press **Run triage**, then click any message to see what the AI pulled out, where it went and why, the draft reply and the estimator's text. Other things to try:
 
 - The **Dana / Marek / Jo** tabs show each estimator's texts.
+- The **Data** tab turns every triaged message into a clean table row, with summary figures, example SQL queries and **Export to CSV** for Excel, a SQL database or Power BI.
 - On the J Wood enquiry, **approve the draft**, then **simulate the customer's reply**: the lead fills in and re-routes automatically.
 - **Show AI output** at the bottom of any message shows Claude's raw JSON.
 

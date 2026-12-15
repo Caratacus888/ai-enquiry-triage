@@ -200,7 +200,7 @@ photos_attached: true | false
 asks_for_price: true | false
 summary: one sentence
 topic: a short phrase that completes "Thank you for contacting us about ..." (e.g. "a new heating system"), written to the customer
-confidence: 0 to 1
+confidence: 0 to 1, how sure you are about the category and job type. Base it only on how clearly the message says what it is. Missing contact or site details must NOT lower it, because missing details are asked for separately.
 Never invent details that are not in the message.`;
 
 const ORIG = JSON.parse(JSON.stringify(PRE));

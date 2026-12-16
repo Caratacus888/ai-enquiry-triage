@@ -84,6 +84,15 @@
   pre.sql{background:#0f1f1b;color:#cdebe1;border-radius:8px;padding:10px 12px;font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace;margin:14px 0 6px;white-space:pre-wrap}
   .bars div{display:flex;align-items:center;gap:8px;font-size:13px;margin:4px 0} .bars span.b{height:14px;background:var(--green);border-radius:3px} .bars span.l{width:150px;color:var(--muted)}
   .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px} .kpi{border:1px solid var(--line);border-radius:10px;padding:10px 12px} .kpi b{display:block;font-size:22px} .kpi span{font-size:12.5px;color:var(--muted)}
+  .howlink{margin-left:auto;font-size:13.5px;color:var(--green);font-weight:600;background:none;border:1px solid var(--green);border-radius:999px;padding:5px 12px}
+  .howlink:hover{background:var(--greenbg)}
+  .overlay{position:fixed;inset:0;background:rgba(10,25,20,.45);display:none;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto;z-index:50}
+  .overlay.open{display:flex}
+  .modal{background:#fff;border-radius:14px;max-width:680px;width:100%;padding:24px 28px;box-shadow:0 20px 60px rgba(0,0,0,.25);position:relative}
+  .modal h2{margin:0 0 4px;font-size:21px} .modal h4{margin:18px 0 6px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--green)}
+  .modal p,.modal li{font-size:14.5px;line-height:1.55} .modal ol,.modal ul{padding-left:20px;margin:4px 0}
+  .modal .close{position:absolute;top:14px;right:14px;background:#fff;color:var(--muted);border:1px solid var(--line);border-radius:8px;padding:4px 10px}
+  .flow{display:flex;gap:6px;align-items:stretch;flex-wrap:wrap;margin:6px 0} .flow div{flex:1;min-width:110px;background:var(--greenbg);border-radius:8px;padding:8px 10px;font-size:13px} .flow b{display:block;color:var(--green)}
   @media (max-width:900px){.kpis{grid-template-columns:1fr 1fr}}
   @media (max-width:900px){main{grid-template-columns:1fr}aside,section.detail{max-height:none}.grid{grid-template-columns:1fr}}
 </style>
@@ -94,7 +103,8 @@
     <h1>Tarnwick Climate Services · Sales inbox triage</h1>
     <p>Prototype (fictional client, built for a practical assessment). AI reads each message; fixed business rules decide where it goes.</p>
   </div>
-  <label class="toggle"><input type="checkbox" id="draftMode" checked> Month one: save every reply as a draft</label>
+  <button class="howlink" id="howBtn" type="button">How this works</button>
+  <label class="toggle" style="margin-left:0"><input type="checkbox" id="draftMode" checked> Month one: save every reply as a draft</label>
 </header>
 <main>
   <aside>
@@ -104,8 +114,43 @@
   </aside>
   <section class="detail" id="detail"></section>
 </main>
+<div class="overlay" id="howOverlay" role="dialog" aria-modal="true" aria-labelledby="howTitle">
+  <div class="modal">
+    <button class="close" id="howClose" type="button" aria-label="Close">✕ Close</button>
+    <h2 id="howTitle">How this works</h2>
+    <p class="note">A prototype for a fictional client. Tarnwick, its staff, customers and emails are all made up.</p>
+
+    <h4>The problem</h4>
+    <p>Tarnwick Climate Services' shared sales inbox gets about 60 emails a day, but only 8–10 are genuine new enquiries. The rest is supplier marketing, tender alerts, job applications and repair requests. Nobody owns the inbox, so first replies take 2–3 days, and an unread email recently cost them a £40,000 job.</p>
+
+    <h4>What it does</h4>
+    <div class="flow">
+      <div><b>1. AI reads</b>Claude pulls the facts out of each email: who, where, job type, rough size, what's missing.</div>
+      <div><b>2. Customer check</b>Matches the sender to existing customers. Not sure? A person confirms.</div>
+      <div><b>3. Rules route it</b>Fixed rules send it to the right estimator, the service desk, or file it away.</div>
+      <div><b>4. Act</b>Drafts a reply asking for anything missing, and texts the estimator.</div>
+    </div>
+    <p>The AI only <b>reads</b>. Plain, fixed rules make every decision, so it's predictable and easy to check. Every reply is a draft a person approves, replies never include prices, and anything the AI is less than 70% sure about is flagged for a person.</p>
+
+    <h4>How to use it</h4>
+    <ol>
+      <li>Press <b>▶ Run triage on the inbox</b> and watch the 10 sample emails get sorted and tagged.</li>
+      <li><b>Click any message</b> to see what the AI pulled out, where it went and why, the customer check, the draft reply and the text to the estimator.</li>
+      <li>Try <b>Aire Valley Logistics</b> (a "possible" customer match held for a check), <b>Tom Reilly</b> (a phone message that becomes a call-back task) and <b>Helen Marsh</b> (an out-of-hours breakdown).</li>
+      <li>On the <b>J Wood</b> enquiry, approve the draft, then simulate the customer's reply: the lead fills in and moves to the right estimator.</li>
+      <li>The <b>Dana / Marek / Jo / Callum</b> tabs show what each person receives.</li>
+      <li>Open the <b>Data</b> tab for summary figures, charts, example SQL queries and <b>Export to CSV</b>.</li>
+      <li>Back on <b>Inbox</b>, press <b>✓ Run tests</b> to check every email is handled as expected, or use <b>+ Try your own</b> to have Claude read an email you write.</li>
+    </ol>
+    <p class="note">The sample AI readings were generated in advance by Claude using the prompt in this page, so the demo is quick and repeatable. The customer check, routing, replies, data view and tests all run live. <b>Reset</b> starts again.</p>
+  </div>
+</div>
 
 <script>
+/* ---------- "How this works" popup ---------- */
+(()=>{const o=document.getElementById("howOverlay"),open=()=>{o.classList.add("open");document.getElementById("howClose").focus();},close=()=>o.classList.remove("open");
+document.getElementById("howBtn").onclick=open; document.getElementById("howClose").onclick=close;
+o.addEventListener("click",e=>{if(e.target===o)close();}); document.addEventListener("keydown",e=>{if(e.key==="Escape")close();});})();
 /* ---------- Assumptions (stated in the write-up) ---------- */
 const CFG = {
   officeHours: { days:[1,2,3,4,5], start:8*60, end:17*60+30 },   // Mon–Fri 08:00–17:30
